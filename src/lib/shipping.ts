@@ -52,7 +52,7 @@ export const shippingMethods: ShippingMethod[] = [
     shortLabel: "Livraison suivie",
     price: 390,
     description:
-      "Livraison à domicile en France avec numéro de suivi.",
+      "Livraison suivie en France métropolitaine, Corse comprise.",
   },
 ];
 
@@ -164,6 +164,31 @@ function hasEmailShape(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
+// Le formulaire impose la France. Contrôler aussi les pays explicitement
+// fournis à l'API avant que le nettoyage ne retire les champs supplémentaires.
+// Les codes postaux corses commencent par 20, et non par 2A ou 2B.
+// Ce filtre de zone ne vérifie pas l'existence de la rue ou de la commune.
+export function shippingZoneError(input: unknown) {
+  const { customer, country, countryCode } = (input ?? {}) as {
+    customer?: { postalCode?: unknown; country?: unknown; countryCode?: unknown };
+    country?: unknown;
+    countryCode?: unknown;
+  };
+  const postalCode = customer?.postalCode;
+  if (typeof postalCode !== "string" || !/^\d{5}$/.test(postalCode.trim())) {
+    return "Indiquez un code postal français à cinq chiffres.";
+  }
+  const prefix = Number(postalCode.trim().slice(0, 2));
+  const countries = [country, countryCode, customer?.country, customer?.countryCode];
+  if (prefix < 1 || prefix > 95 || countries.some((value) =>
+    value !== undefined && (typeof value !== "string" ||
+      !/^(?:fr|fra|france(?: m[ée]tropolitaine)?)$/i.test(value.trim()))
+  )) {
+    return "La livraison est limitée à la France métropolitaine, Corse comprise.";
+  }
+  return null;
+}
+
 export function validateShippingSelection(
   input: unknown,
   products: ReadonlyArray<Pick<Product, "livraisonDisponible">>,
@@ -206,6 +231,11 @@ export function validateShippingSelection(
       selection,
       error: "Complétez les informations de livraison avant paiement.",
     };
+  }
+
+  if (requiredFields.includes("postalCode")) {
+    const error = shippingZoneError(input);
+    if (error) return { ok: false, selection, error };
   }
 
   if (requiredFields.includes("email") && !hasEmailShape(selection.customer.email)) {

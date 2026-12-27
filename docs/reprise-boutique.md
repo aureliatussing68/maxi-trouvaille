@@ -50,3 +50,16 @@ Les appels sortants Stripe et Resend sont simulés. Le test traite de véritable
 ## Suspension et retour arrière
 
 Vider les plafonds et désactiver les nouveaux paiements réels. Identifier les sessions encore ouvertes chez Stripe et les paiements à traiter. Maintenir le webhook et surveiller les notifications. Conserver les nouvelles tables et les commandes récentes. Ne restaurer ni une ancienne base ni un ancien flux d’encaissement sans rapprochement préalable.
+
+## Catalogue du 27 décembre 2026
+
+Les 189 suspensions réversibles de `src/lib/paused-listings.ts` s'ajoutent aux sept fiches en quarantaine. Le motif correspond au premier filtre bloquant. Les 34 articles conservés restent sur demande. Les trois recherches saisonnières distinctes ouvrent une demande par e-mail, sans panier. Pour réintégrer une référence, contrôler la variante, les visuels et les droits, le coût TTC rendu, le stock, le suivi, la sécurité, les délais et les retours. En vente directe, appliquer ensuite les contrôles d'encaissement ci-dessus.
+
+## Affiliation AliExpress France
+
+Le parcours externe reste désactivé tant que le compte éditeur et le partenariat [Awin 26009](https://ui.awin.com/merchant-profile/26009) ne sont pas approuvés. Aucune commande automatique avec la carte du client. Ne jamais publier les identifiants de connexion, les clés API ou les coordonnées d'un acheteur.
+
+1. Après acceptation, tester dans Awin un lien profond officiel vers l'URL exacte du produit. Vérifier la variante, la livraison en France, le vendeur, les conditions, les mentions du site, la rémunération et l'attribution dans le tableau de bord. N'utiliser que les visuels autorisés.
+2. Dans `src/lib/affiliate-offers.ts`, renseigner l'identifiant **public** éditeur dans `settings.publisherId`. Chaque objet de `settings.offers` contient le slug, le lien public complet généré (`url`) et la date de fin de validité ou de prochain contrôle (`expiresAt`, UTC ISO avec millisecondes). Accepter seulement un lien HTTPS Awin complet avec awinmid, awinaffid et ued. Ne pas modifier un lien fourni pour faire passer le contrôle.
+3. Vérifier en préproduction le marquage public, la destination et l'absence de bouton panier. Une offre inscrite bloque toujours Stripe, même après expiration. Un lien expiré, ambigu ou non reconnu ramène à la demande de renseignements. Pour arrêter le partenariat, vider l'identifiant public et vérifier les plafonds avant de retirer des lignes.
+4. Exécuter `node --require tsx/cjs --test scripts/affiliate-offers.test.mjs scripts/shipping-zone.test.mjs`, puis les tests de vente sur base locale. Aucun achat réel dans ces tests.

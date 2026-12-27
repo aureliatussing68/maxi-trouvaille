@@ -1,3 +1,4 @@
+import { affiliateLink } from "@/lib/affiliate-offers";
 import { committedUnits } from "@/lib/dropshipping-server";
 import { approvedUnits, checkoutReady, isQuarantined } from "@/lib/sale-policy";
 import { promises as fs } from "fs";
@@ -165,6 +166,7 @@ function toPublicProductList(productList: Product[]): PublicProduct[] {
   return productList.map((product) =>
     toPublicProduct(product, {
       isPublic: true,
+      affiliateOffer: Boolean(affiliateLink(product)),
       isPurchasable: product.stock > 0 && !isComingSoonProduct(product),
     }),
   );

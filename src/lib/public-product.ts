@@ -63,6 +63,7 @@ export type PublicDropshippingMeta = {
  * verdict, il suffit de transmettre le verdict.
  */
 export type PublicProduct = {
+  affiliateOffer?: boolean;
   availabilityOnRequest?: boolean;
   id: string;
   slug: string;
@@ -92,6 +93,7 @@ export type PublicProduct = {
 };
 
 export type PublicProductVerdict = {
+  affiliateOffer?: boolean;
   isPublic: boolean;
   isPurchasable: boolean;
 };
@@ -125,6 +127,7 @@ export const PUBLIC_PRODUCT_FIELDS = [
   "isPublic",
   "isPurchasable",
   "availabilityOnRequest",
+  "affiliateOffer",
 ] as const;
 
 export const PUBLIC_DROPSHIPPING_FIELDS = [
@@ -195,7 +198,8 @@ export function toPublicProduct(
     description: getPublicDescription(product.description),
     features: [...getPublicFeatures(product.features)],
     isPublic: verdict.isPublic,
-    isPurchasable: verdict.isPurchasable && !product.availabilityOnRequest,
+    affiliateOffer: Boolean(verdict.affiliateOffer),
+    isPurchasable: !verdict.affiliateOffer && verdict.isPurchasable && !product.availabilityOnRequest,
     availabilityOnRequest: Boolean(product.availabilityOnRequest),
   };
 
