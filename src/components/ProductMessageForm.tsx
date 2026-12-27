@@ -23,14 +23,14 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [message, setMessage] = useState(defaultMessage);
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">(
+  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error" | "direct">(
     "idle",
   );
   const [feedback, setFeedback] = useState("");
 
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status === "sending") return;
+    if (status === "sending" || status === "direct") return;
     setStatus("sending");
     setFeedback("");
 
@@ -57,13 +57,14 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
       const data = (await response.json()) as {
         error?: string;
         autoReply?: string;
+        directContact?: boolean;
       };
 
       if (!response.ok) {
         throw new Error(data.error ?? "Impossible d’envoyer le message. Veuillez réessayer.");
       }
 
-      setStatus("sent");
+      setStatus(data.directContact ? "direct" : "sent");
       setFeedback(
         typeof data.autoReply === "string" && data.autoReply.trim()
           ? data.autoReply.trim()
@@ -71,6 +72,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
             ? "Demande reçue. Aucune commande ni aucun paiement n’ont été effectués."
             : "Votre message a bien été enregistré.",
       );
+      if (data.directContact) return;
       setCustomerName("");
       setCustomerEmail("");
       setMessage(defaultMessage);
@@ -152,11 +154,20 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
             />
           </label>
 
+          <p className="text-sm leading-5 text-muted">
+            Pour vous répondre, Maxi Trouvaille enregistre votre demande et transmet
+            le produit, votre message et votre adresse e-mail à sa boîte de service
+            client via Resend et OVHcloud. Ne joignez aucune information bancaire.{" "}
+            <a className="focus-ring font-bold text-teal underline" href="/politique-confidentialite">
+              Confidentialité et droits
+            </a>
+          </p>
+
           {feedback ? (
             <div
-              role={status === "error" ? "alert" : "status"}
+              role={status === "error" || status === "direct" ? "alert" : "status"}
               className={`whitespace-pre-line rounded-md p-3 text-sm font-bold ${
-                status === "error"
+                status === "error" || status === "direct"
                   ? "bg-[#fff1f2] text-rose"
                   : "bg-[#eef8f6] text-teal"
               }`}
@@ -165,7 +176,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
             </div>
           ) : null}
 
-          <button
+          {status !== "direct" && <button
             type="submit"
             disabled={status === "sending"}
             className="focus-ring inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-foreground px-5 py-3 text-sm font-bold text-white hover:bg-[#2b2b2b] disabled:cursor-not-allowed disabled:opacity-65 sm:w-fit"
@@ -180,10 +191,10 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
               : onRequest
                 ? "Envoyer ma demande"
                 : "Envoyer le message"}
-          </button>
+          </button>}
         </form>
         <p className="mt-4 text-sm text-muted">
-          Vous préférez écrire directement au service client ?{" "}
+          {status === "direct" ? "Adresse du service client" : "Vous préférez écrire directement au service client ?"}{" "}
           <a
             href={`mailto:${IDENTITE_LEGALE.email}?subject=${encodeURIComponent("Demande produit – " + product.name)}`}
             className="focus-ring break-words font-bold text-teal underline underline-offset-2"

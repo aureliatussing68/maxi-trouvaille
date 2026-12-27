@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { getCatalogProductById, isServerPublicProduct } from "@/lib/catalog-server";
-import { notifyProductRequest, productAlertStatus } from "@/lib/product-alert";
+import { notifyProductRequest } from "@/lib/product-alert";
 import { getDisplayProductName } from "@/lib/product-display";
 import {
   createProductMessage,
@@ -102,21 +102,25 @@ export async function POST(request: Request) {
     );
   }
 
-  // Un seul appel après validation de la transaction. Un échec de l'alerte
-  // ou du classement ne doit pas provoquer une nouvelle soumission.
-  const alert = productAlertStatus() === "configurees";
-  const draft = isSupportAiEnabled();
-  if (saved && (alert || draft)) {
+  // Un doublon a déjà été enregistré. Ne jamais le renvoyer.
+  if (saved && isSupportAiEnabled()) {
     try {
       after(async () => {
-        await Promise.allSettled([
-          alert && notifyProductRequest(saved.id),
-          draft && prepareDraft(saved),
-        ]);
+        await prepareDraft(saved).catch(() => console.warn("[messages] Classement indisponible."));
       });
     } catch {
       console.warn("[messages] Traitement complémentaire indisponible.");
     }
+  }
+
+  // L'enregistrement est acquis. En cas d'échec, garder le texte à l'écran
+  // et proposer le contact direct sans demander une seconde soumission.
+  if (saved && !(await notifyProductRequest(saved).catch(() => false))) {
+    return NextResponse.json({
+      ok: true,
+      directContact: true,
+      autoReply: "Votre demande est enregistrée, mais sa transmission par e-mail n’est pas confirmée. Vous pouvez nous écrire directement à l’adresse ci-dessous. Aucun paiement n’a été effectué.",
+    });
   }
 
   // Accusé à l'écran uniquement. Aucune réponse automatique adressée au client.

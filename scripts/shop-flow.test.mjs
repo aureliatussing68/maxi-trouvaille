@@ -119,31 +119,53 @@ test("shop flow", async (t) => {
         MAXI_ORDER_NOTIFICATION_EMAIL: "", EMAIL_REPLY_TO: "other@example.invalid",
       });
       assert.equal(productAlertStatus(), "hors-production");
-      await notifyProductRequest(saved.id);
+      await notifyProductRequest(saved);
       process.env.VERCEL_ENV = "production";
       process.env.MAXI_EMAILS_ENABLED = "false";
-      await notifyProductRequest(saved.id);
+      await notifyProductRequest(saved);
       assert.equal(requestAlerts.length, 0);
       process.env.MAXI_EMAILS_ENABLED = "true";
       assert.equal(getEmailSettings().notificationTo, "");
       assert.equal(productAlertStatus(), "configurees");
-      await notifyProductRequest(saved.id);
+      const body = {
+        productId: p.id, productName: "Titre injecté", customerName: "NomPrive",
+        customerEmail: "demande+client@example.invalid", message: "Taille ?\n<img src=x> & couleurs",
+        to: "other@example.invalid", replyTo: "someone@example.invalid",
+      };
+      for (const customerEmail of ["client@example.invalid\r\nBcc: other@example.invalid",
+        "a@example.invalid,b@example.invalid", "client@example.invalid?cc=other"]) {
+        assert.equal((await message(request({ ...body, customerEmail }))).status, 400);
+      }
+      const results = await Promise.all([message(request(body)), message(request(body))]);
+      for (const res of results) {
+        assert.equal(res.status, 200);
+        assert.equal((await res.json()).directContact, undefined);
+      }
+      const row = (await readProductMessages()).find(m => m.customerEmail === body.customerEmail);
+      assert.ok(row);
       assert.equal(requestAlerts.length, 1);
       const {key, data} = requestAlerts[0];
-      assert.equal(key, "demande-produit/" + saved.id);
+      assert.equal(key, "demande-produit/" + row.id);
       assert.deepEqual(data.to, ["contact@maxitrouvaille.fr"]);
-      assert.equal(data.reply_to, "contact@maxitrouvaille.fr");
-      assert.match(data.text, /https:\/\/maxitrouvaille\.fr\/admin\/messages/);
-      for (const field of [saved.customerEmail, saved.message, saved.customerName, saved.productName]) {
+      assert.equal(data.reply_to, body.customerEmail);
+      assert.match(data.subject, /^Maxi Trouvaille – Demande produit [A-F0-9]{8}$/);
+      assert.ok(data.text.includes(row.productName));
+      assert.ok(data.text.includes(body.customerEmail));
+      assert.match(data.html, /Taille \?<br>&lt;img src=x&gt; &amp; couleurs/);
+      assert.doesNotMatch(data.html, /<img|\/admin\/messages/);
+      for (const field of [body.customerName, body.to, body.replyTo, body.productName]) {
         assert.ok(!JSON.stringify(data).includes(field));
       }
       process.env.MAXI_ORDER_NOTIFICATION_EMAIL = "merchant@example.invalid";
-      await notifyProductRequest("msg_failure_fixture");
+      const refused = await message(request({ ...body, message:"Deuxième demande" }));
+      assert.equal(refused.status, 200);
+      assert.equal((await refused.json()).directContact, true);
+      assert.notEqual(requestAlerts[1].data.subject, data.subject);
       assert.deepEqual(requestAlerts[1].data.to, data.to);
       const incidents = await sql`SELECT kind, reason FROM email_incidents WHERE kind = 'demande-produit'`;
       assert.equal(incidents.length, 1);
       assert.equal(incidents[0].reason, "reponse_503");
-      assert.equal((await readProductMessages()).length, 1);
+      assert.equal((await readProductMessages()).length, 3);
     } finally {
       for (const key of ["NODE_ENV", "VERCEL_ENV", "MAXI_EMAILS_ENABLED", "MAXI_ORDER_NOTIFICATION_EMAIL", "EMAIL_REPLY_TO"]) {
         if (env[key] === undefined) delete process.env[key];

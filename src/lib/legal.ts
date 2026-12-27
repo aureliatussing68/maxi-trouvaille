@@ -389,7 +389,7 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
 
   privacy: {
     title: "Politique de confidentialité",
-    updatedAt: MISE_A_JOUR,
+    updatedAt: "27 décembre 2026",
     sections: [
       {
         title: "Responsable du traitement",
@@ -401,6 +401,7 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
       {
         title: "Données collectées et finalités",
         paragraphs: [
+          `Lorsque vous utilisez le formulaire d’une fiche produit, le service client enregistre votre nom, votre adresse e-mail, le produit et votre message pour traiter votre demande et y répondre. Le formulaire ne crée aucune commande.`,
           `Lors d'une commande, sont collectés : nom, prénom, adresse de livraison, code postal, ville, pays, adresse email et numéro de téléphone. Ces données sont nécessaires à l'exécution du contrat de vente : préparation, expédition, suivi du colis, service après-vente.`,
           `Aucune donnée bancaire n'est collectée ni conservée par le vendeur. Le paiement est traité par Stripe, qui agit en qualité de responsable de traitement pour cette opération.`,
         ],
@@ -416,7 +417,8 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         paragraphs: [
           `Les données de livraison sont transmises au partenaire logistique et au transporteur chargés d'acheminer la commande, strictement dans la mesure nécessaire à la livraison.`,
           `Lorsque le partenaire logistique est situé hors de l'Union européenne, la transmission de l'adresse de livraison est nécessaire à l'exécution du contrat conclu avec vous, au sens de l'article 49.1.b du RGPD. Le pays de destination ne fait pas l'objet d'une décision d'adéquation de la Commission européenne.`,
-          `Le site s'appuie par ailleurs sur des prestataires techniques qui traitent certaines données pour le compte du vendeur : Vercel Inc. (hébergement du site et de sa base de données, société établie aux États-Unis), Stripe (paiement) et Resend (envoi des emails de commande, société établie aux États-Unis). Ces prestataires n'utilisent pas les données pour leur propre compte.`,
+          `Le site utilise Vercel Inc. pour l’hébergement du site et de sa base de données, Stripe pour le paiement et Resend pour les e-mails de commande et de service client. Vercel Inc. et Resend sont établis aux États-Unis.`,
+          `Pour les nouvelles demandes envoyées depuis les fiches produits, Resend achemine le produit concerné, votre message et votre adresse de réponse vers la boîte e-mail du service client hébergée par OVHcloud. Ces demandes ne sont pas adressées aux fournisseurs.`,
           `Aucune donnée n'est vendue ni cédée à des fins publicitaires.`,
         ],
       },
