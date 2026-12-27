@@ -12,6 +12,8 @@ const { getPublicProducts, getPublicCatalogProductBySlug, getAllProducts } = loa
 const { committedUnits, findPaidOrderBySession, readDropshippingOrders, updateDropshippingOrder } = load("../src/lib/dropshipping-server");
 const { isQuarantined } = load("../src/lib/sale-policy");
 const { readProductMessages } = load("../src/lib/product-messages");
+const { notifyProductRequest, productAlertStatus } = load("../src/lib/product-alert");
+const { getEmailSettings } = load("../src/lib/mailer");
 const { POST: checkout } = load("../src/app/api/checkout/route");
 const { POST: webhook } = load("../src/app/api/stripe/webhook/route");
 const { POST: status } = load("../src/app/api/reviews/purchase-token/route");
@@ -41,10 +43,16 @@ test("shop flow", async (t) => {
     RESEND_API_KEY: "fixture", MAXI_ORDER_NOTIFICATION_EMAIL: "merchant@example.invalid",
     EMAIL_FROM: "from@example.invalid",
   });
-  const emails = [];
+  const emails = [], requestAlerts = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(url, "https://api.resend.com/emails");
-    emails.push(new Headers(init.headers).get("idempotency-key"));
+    const key = new Headers(init.headers).get("idempotency-key");
+    if (key?.startsWith("demande-produit/")) {
+      requestAlerts.push({ key, data: JSON.parse(init.body) });
+      if (requestAlerts.length > 1) return new Response("mock failure", { status: 503 });
+    } else {
+      emails.push(key);
+    }
     return Response.json({ id: "fake" });
   });
   const sessions = new Map(), expired = [];
@@ -101,6 +109,47 @@ test("shop flow", async (t) => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].productPrice, p.price);
     assert.equal(sessions.size, 0);
+  });
+  await t.test("product alerts use the support inbox independently of checkout", async () => {
+    const [saved] = await readProductMessages();
+    const env = { ...process.env };
+    try {
+      Object.assign(process.env, {
+        NODE_ENV: "production", VERCEL_ENV: "preview", MAXI_EMAILS_ENABLED: "true",
+        MAXI_ORDER_NOTIFICATION_EMAIL: "", EMAIL_REPLY_TO: "other@example.invalid",
+      });
+      assert.equal(productAlertStatus(), "hors-production");
+      await notifyProductRequest(saved.id);
+      process.env.VERCEL_ENV = "production";
+      process.env.MAXI_EMAILS_ENABLED = "false";
+      await notifyProductRequest(saved.id);
+      assert.equal(requestAlerts.length, 0);
+      process.env.MAXI_EMAILS_ENABLED = "true";
+      assert.equal(getEmailSettings().notificationTo, "");
+      assert.equal(productAlertStatus(), "configurees");
+      await notifyProductRequest(saved.id);
+      assert.equal(requestAlerts.length, 1);
+      const {key, data} = requestAlerts[0];
+      assert.equal(key, "demande-produit/" + saved.id);
+      assert.deepEqual(data.to, ["contact@maxitrouvaille.fr"]);
+      assert.equal(data.reply_to, "contact@maxitrouvaille.fr");
+      assert.match(data.text, /https:\/\/maxitrouvaille\.fr\/admin\/messages/);
+      for (const field of [saved.customerEmail, saved.message, saved.customerName, saved.productName]) {
+        assert.ok(!JSON.stringify(data).includes(field));
+      }
+      process.env.MAXI_ORDER_NOTIFICATION_EMAIL = "merchant@example.invalid";
+      await notifyProductRequest("msg_failure_fixture");
+      assert.deepEqual(requestAlerts[1].data.to, data.to);
+      const incidents = await sql`SELECT kind, reason FROM email_incidents WHERE kind = 'demande-produit'`;
+      assert.equal(incidents.length, 1);
+      assert.equal(incidents[0].reason, "reponse_503");
+      assert.equal((await readProductMessages()).length, 1);
+    } finally {
+      for (const key of ["NODE_ENV", "VERCEL_ENV", "MAXI_EMAILS_ENABLED", "MAXI_ORDER_NOTIFICATION_EMAIL", "EMAIL_REPLY_TO"]) {
+        if (env[key] === undefined) delete process.env[key];
+        else process.env[key] = env[key];
+      }
+    }
   });
   process.env.MAXI_VERIFIED_STOCK = JSON.stringify({ [p.slug]: 1, [hidden[0].slug]: 2 });
   await t.test("missing merchant notification configuration blocks live checkout", async () => {

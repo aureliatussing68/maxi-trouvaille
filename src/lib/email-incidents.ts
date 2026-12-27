@@ -29,6 +29,7 @@
 import postgres from "postgres";
 
 export type EmailIncidentKind =
+  | "demande-produit"
   | "confirmation-client"
   | "alerte-commercant"
   | "expedition-client"
