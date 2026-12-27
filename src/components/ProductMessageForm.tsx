@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { Loader2, MessageCircle, Send } from "lucide-react";
 import { formatPrice } from "@/lib/format";
+import { IDENTITE_LEGALE } from "@/lib/legal-identity";
 
 type ProductMessageFormProps = {
   product: {
@@ -181,6 +182,15 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
                 : "Envoyer le message"}
           </button>
         </form>
+        <p className="mt-4 text-sm text-muted">
+          Vous préférez écrire directement au service client ?{" "}
+          <a
+            href={`mailto:${IDENTITE_LEGALE.email}?subject=${encodeURIComponent("Demande produit – " + product.name)}`}
+            className="focus-ring break-words font-bold text-teal underline underline-offset-2"
+          >
+            {IDENTITE_LEGALE.email}
+          </a>
+        </p>
       </div>
     </section>
   );

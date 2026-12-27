@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { SupportReplyCard } from "@/components/SupportReplyCard";
 import { isAdminModeEnabled } from "@/lib/admin";
 import { formatPrice } from "@/lib/format";
+import { IDENTITE_LEGALE } from "@/lib/legal-identity";
+import { productAlertStatus } from "@/lib/product-alert";
 import { readProductMessages } from "@/lib/product-messages";
 import { isSupportAiEnabled } from "@/lib/support-ai";
 
@@ -40,16 +42,27 @@ export default async function AdminMessagesPage() {
     );
   }
   const assistantOn = isSupportAiEnabled();
+  const alertStatus = productAlertStatus();
+  const alertSummary = {
+    "hors-production": "Les alertes sont désactivées en dehors de la boutique en production.",
+    "suspendues": "Les envois sont suspendus par MAXI_EMAILS_ENABLED.",
+    "cle-absente": "Les alertes nécessitent une clé RESEND_API_KEY sur le serveur.",
+    "expediteur-absent": "Configurez EMAIL_FROM avec un expéditeur vérifié dans Resend.",
+    "configurees": `Les alertes de disponibilité sont configurées pour ${IDENTITE_LEGALE.email}. Vérifiez la réception après chaque changement de messagerie.`,
+  }[alertStatus];
 
   return (
     <>
       <PageHeader
         eyebrow="Admin"
         title="Messages produits"
-        description="Messages envoyés depuis les fiches produits. Interface simple pour répondre ensuite par email."
+        description="Les demandes des fiches produits restent consultables ici, même si l’alerte par e-mail échoue."
       />
       <section className="container-page pt-6">
         <div className="rounded-lg border border-line bg-paper p-4 text-sm font-bold leading-6">
+          <p className={alertStatus === "configurees" ? "mb-2 text-teal" : "mb-2 text-rose"}>
+            {alertSummary}
+          </p>
           {assistantOn ? (
             <>
               L’assistant prépare des <span className="text-teal">brouillons</span>.

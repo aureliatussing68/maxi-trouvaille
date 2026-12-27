@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { getCatalogProductById, isServerPublicProduct } from "@/lib/catalog-server";
-import { getEmailSettings, sendEmail } from "@/lib/mailer";
+import { notifyProductRequest, productAlertStatus } from "@/lib/product-alert";
 import { getDisplayProductName } from "@/lib/product-display";
 import {
   createProductMessage,
@@ -20,18 +20,6 @@ function isEmail(value: string) {
   // L'admin utilise cette adresse dans un lien mailto. Pas de paramètres,
   // de caractères de contrôle ou de destinataires supplémentaires.
   return /^[\p{L}\p{N}._+'-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}$/u.test(value);
-}
-
-async function notifyMerchant(notificationTo: string) {
-  // Jamais de contenu du formulaire dans l'alerte, même dans son objet.
-  const text = "Une demande produit a été enregistrée. Consultez la rubrique « Messages produits » dans votre espace d’administration.";
-  const result = await sendEmail({
-    to: notificationTo,
-    subject: "Maxi Trouvaille – Nouvelle demande produit",
-    html: `<p>${text}</p>`,
-    text,
-  });
-  if (!result.sent) console.warn("[messages] Alerte interne non envoyée.");
 }
 
 async function prepareDraft(saved: ProductMessage) {
@@ -116,16 +104,13 @@ export async function POST(request: Request) {
 
   // Un seul appel après validation de la transaction. Un échec de l'alerte
   // ou du classement ne doit pas provoquer une nouvelle soumission.
-  const production = process.env.NODE_ENV === "production" &&
-    ((!process.env.VERCEL && !process.env.VERCEL_ENV) || process.env.VERCEL_ENV === "production");
-  const { enabled, notificationTo } = getEmailSettings();
-  const alert = production && enabled && isEmail(notificationTo);
+  const alert = productAlertStatus() === "configurees";
   const draft = isSupportAiEnabled();
   if (saved && (alert || draft)) {
     try {
       after(async () => {
         await Promise.allSettled([
-          alert && notifyMerchant(notificationTo),
+          alert && notifyProductRequest(saved.id),
           draft && prepareDraft(saved),
         ]);
       });
