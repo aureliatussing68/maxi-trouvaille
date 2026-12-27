@@ -6,7 +6,7 @@ import { SupportReplyCard } from "@/components/SupportReplyCard";
 import { isAdminModeEnabled } from "@/lib/admin";
 import { formatPrice } from "@/lib/format";
 import { readProductMessages } from "@/lib/product-messages";
-import { getSupportReplyMode, isSupportAiEnabled } from "@/lib/support-ai";
+import { isSupportAiEnabled } from "@/lib/support-ai";
 
 export const dynamic = "force-dynamic";
 
@@ -25,13 +25,21 @@ function lockedAdminState() {
 }
 
 export default async function AdminMessagesPage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 
-  const messages = await readProductMessages();
+  const messages = await readProductMessages().catch(() => null);
+  if (!messages) {
+    return (
+      <PageHeader
+        eyebrow="Admin"
+        title="Messages indisponibles"
+        description="Impossible de charger les demandes. Vérifiez la connexion à la base de données puis actualisez cette page."
+      />
+    );
+  }
   const assistantOn = isSupportAiEnabled();
-  const replyMode = getSupportReplyMode();
 
   return (
     <>
@@ -44,14 +52,8 @@ export default async function AdminMessagesPage() {
         <div className="rounded-lg border border-line bg-paper p-4 text-sm font-bold leading-6">
           {assistantOn ? (
             <>
-              Assistant service client : <span className="text-teal">actif</span>{" "}
-              — mode{" "}
-              {replyMode === "auto" ? (
-                <span className="text-rose">envoi automatique</span>
-              ) : (
-                <span className="text-teal">brouillon (rien ne part sans toi)</span>
-              )}
-              .
+              L’assistant prépare des <span className="text-teal">brouillons</span>.
+              Vous validez chaque réponse avant son envoi.
             </>
           ) : (
             <>

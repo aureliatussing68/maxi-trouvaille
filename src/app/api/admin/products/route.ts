@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 
@@ -104,7 +104,7 @@ async function readInput(request: Request): Promise<QuickProductInput> {
 }
 
 export async function POST(request: Request) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 

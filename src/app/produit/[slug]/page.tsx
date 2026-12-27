@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { AddToCartButton } from "@/components/AddToCartButton";
+import { ProductAvailabilityLink } from "@/components/ProductAvailabilityLink";
 import { ProductEngagement } from "@/components/ProductEngagement";
 import { ProductMessageForm } from "@/components/ProductMessageForm";
 import { ReviewSummaryBadge } from "@/components/ReviewStars";
@@ -75,7 +76,7 @@ export async function generateMetadata({
 }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
   const query = searchParams ? await searchParams : {};
-  const adminMode = isAdminModeEnabled() && query.adminPreview === "1";
+  const adminMode = query.adminPreview === "1" && (await isAdminModeEnabled());
   const product = adminMode
     ? await getCatalogProductBySlug(slug)
     : await getPublicCatalogProductBySlug(slug);
@@ -89,7 +90,9 @@ export async function generateMetadata({
     // ni suffixe commercial invente dans le nom, ni note fournisseur
     // invendable dans l'extrait affiche par Google.
     title: getDisplayProductName({ name: getProductSeoTitle(product) }),
-    description: getPublicDescription(getProductSeoDescription(product)),
+    description: product.availabilityOnRequest
+      ? `${getDisplayProductName(product)}. Demandez la disponibilité et le délai de livraison de cet article sans engagement ni paiement.`
+      : getPublicDescription(getProductSeoDescription(product)),
     robots: adminMode
       ? {
           index: false,
@@ -109,7 +112,7 @@ export default async function ProductPage({
 }: ProductPageProps) {
   const { slug } = await params;
   const query = searchParams ? await searchParams : {};
-  const adminMode = isAdminModeEnabled() && query.adminPreview === "1";
+  const adminMode = query.adminPreview === "1" && (await isAdminModeEnabled());
   const product = adminMode
     ? await getCatalogProductBySlug(slug)
     : await getPublicCatalogProductBySlug(slug);
@@ -125,20 +128,21 @@ export default async function ProductPage({
       ? product.images
       : [product.image]
     : [];
-  const showUpdatedMessage = query.adminMessage === "updated";
-  const badges = getProductBadges(product);
-  const isComingSoon = isComingSoonProduct(product);
+  const showUpdatedMessage = adminMode && query.adminMessage === "updated";
+  const onRequest = product.availabilityOnRequest === true;
+  const badges = onRequest ? [] : getProductBadges(product);
+  const isComingSoon = !onRequest && isComingSoonProduct(product);
   const isDropshipping = isDropshippingProduct(product);
   const canPurchase = isProductPurchasable(product);
-  const deliveryEstimate = getDisplayDeliveryEstimate(
-    getPublicDeliveryEstimate(product),
-  );
+  const deliveryEstimate = onRequest
+    ? null
+    : getDisplayDeliveryEstimate(getPublicDeliveryEstimate(product));
   const displayName = getDisplayProductName(product);
   // Classement sur le NOM affiche, pas sur la description : voir l'explication
   // en tete de src/lib/product-safety.ts.
   const avertissementsSecurite = getAvertissementsSecurite(displayName);
-  const showReferencePrice = shouldShowReferencePrice(product);
-  const stockLabel = getStockLabel(product);
+  const showReferencePrice = !onRequest && shouldShowReferencePrice(product);
+  const stockLabel = onRequest ? null : getStockLabel(product);
   const stats = await getProductStats(product.id);
   const reviewSummary = await getApprovedReviewSummary(product.id);
   const reviews = await getApprovedReviewsForProduct(product.id);
@@ -153,7 +157,7 @@ export default async function ProductPage({
             {canShowProductImages ? (
               <Image
                 src={product.image}
-                alt={getProductImageAlt(product)}
+                alt={onRequest ? displayName : getProductImageAlt(product)}
                 fill
                 sizes="(min-width: 1024px) 640px, 100vw"
                 className="object-contain"
@@ -183,7 +187,9 @@ export default async function ProductPage({
                 >
                   <Image
                     src={image}
-                    alt={getProductImageAlt(product, `photo ${index + 2}`)}
+                    alt={onRequest
+                      ? `${displayName}, photo ${index + 2}`
+                      : getProductImageAlt(product, `photo ${index + 2}`)}
                     fill
                     sizes="120px"
                     className="object-contain"
@@ -194,7 +200,7 @@ export default async function ProductPage({
           ) : null}
         </div>
 
-        <div className="h-fit rounded-lg border border-line bg-paper p-6 shadow-sm">
+        <div className="h-fit min-w-0 rounded-lg border border-line bg-paper p-4 shadow-sm sm:p-6">
           {showUpdatedMessage ? (
             <div className="mb-5 rounded-md border border-teal/20 bg-[#eef8f6] p-3 text-sm font-bold text-teal">
               Produit modifié avec succès
@@ -210,7 +216,7 @@ export default async function ProductPage({
             href={category ? `/categories/${category.slug}` : "/categories"}
             className="text-sm font-bold uppercase text-teal hover:text-foreground"
           >
-            {category?.name ?? "Categorie"}
+            {category?.name ?? "Catégorie"}
           </Link>
           <div className="mt-3 flex flex-wrap gap-2">
             {badges.map((badge) => (
@@ -225,7 +231,7 @@ export default async function ProductPage({
             ))}
           </div>
           <div className="mt-3 flex items-start justify-between gap-3">
-            <h1 className="text-2xl font-black leading-[1.12] sm:text-3xl">
+            <h1 className="min-w-0 text-2xl font-black leading-[1.12] [overflow-wrap:anywhere] sm:text-3xl">
               {displayName}
             </h1>
             <ProductEngagement productId={product.id} initialStats={stats} />
@@ -262,75 +268,83 @@ export default async function ProductPage({
             </div>
           )}
 
-          <div className="mt-4 flex items-center gap-2 text-sm">
-            <Boxes
-              size={17}
-              aria-hidden="true"
-              className={stockLabel.tone === "ok" ? "text-teal" : "text-rose"}
-            />
-            <span
-              className={
-                stockLabel.tone === "ok"
-                  ? "font-semibold text-teal"
-                  : "font-bold text-rose"
-              }
-            >
-              {isComingSoon ? "Achat ouvert prochainement" : stockLabel.label}
-            </span>
-          </div>
+          {stockLabel ? (
+            <>
+              <div className="mt-4 flex items-center gap-2 text-sm">
+                <Boxes
+                  size={17}
+                  aria-hidden="true"
+                  className={stockLabel.tone === "ok" ? "text-teal" : "text-rose"}
+                />
+                <span
+                  className={
+                    stockLabel.tone === "ok"
+                      ? "font-semibold text-teal"
+                      : "font-bold text-rose"
+                  }
+                >
+                  {isComingSoon ? "Achat ouvert prochainement" : stockLabel.label}
+                </span>
+              </div>
 
-          {isComingSoon ? null : (
-            <AddToCartButton
-              productId={product.id}
-              className="mt-5 w-full py-3.5 text-base"
-              label="Ajouter au panier"
-              disabled={!canPurchase}
-            />
+              {isComingSoon ? null : (
+                <AddToCartButton
+                  productId={product.id}
+                  className="mt-5 w-full py-3.5 text-base"
+                  label="Ajouter au panier"
+                  disabled={!canPurchase}
+                />
+              )}
+
+              <div className="mt-5 grid gap-2.5 rounded-lg border border-line bg-[#fbfaf7] p-4 text-sm">
+                <div className="flex items-center gap-2 font-semibold text-teal">
+                  <ShieldCheck size={17} aria-hidden="true" />
+                  Paiement sécurisé sur Maxi Trouvaille
+                </div>
+                <div className="flex items-start gap-2 text-muted">
+                  <Truck size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
+                  <span>{deliveryEstimate}</span>
+                </div>
+                <div className="flex items-start gap-2 text-muted">
+                  <Store size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
+                  <span>
+                    {isDropshipping
+                      ? "Expédié par notre partenaire logistique, suivi et service client assurés par Maxi Trouvaille"
+                      : product.source === "internal"
+                        ? "Vendu et expédié par Maxi Trouvaille"
+                        : "Annonce vendeur externe"}
+                  </span>
+                </div>
+                <div className="flex items-start gap-2 text-muted">
+                  <RotateCcw
+                    size={17}
+                    aria-hidden="true"
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span>{`${product.condition} · 14 jours pour changer d'avis`}</span>
+                </div>
+              </div>
+
+              <Link
+                href="#message-produit"
+                className="focus-ring mt-4 inline-flex items-center gap-2 rounded-md py-1 text-sm font-semibold text-teal underline-offset-4 hover:underline"
+              >
+                <MessageCircle size={16} aria-hidden="true" />
+                Une question sur ce produit ?
+              </Link>
+            </>
+          ) : (
+            <div className="mt-5 rounded-lg border border-[#bfe7df] bg-[#eef8f6] p-4">
+              <p className="text-sm font-bold text-teal">
+                Sur demande · {product.condition}
+              </p>
+              <p className="mt-1 text-sm leading-6">
+                Demandez-nous si cet article est disponible et sous quel délai
+                il pourrait être livré. Aucun paiement n’est demandé.
+              </p>
+              <ProductAvailabilityLink slug={product.slug} name={displayName} />
+            </div>
           )}
-
-          {/* Les mentions logistiques passent SOUS le bouton, et une seule fois.
-            Repetees sur chaque carte de la boutique, elles martelaient au
-            client "tu vas attendre deux semaines" et "ce n'est pas nous qui
-            expedions" — le contraire de ce qui donne envie d'acheter. Ici,
-            au moment ou il en a besoin, elles rassurent. */}
-          <div className="mt-5 grid gap-2.5 rounded-lg border border-line bg-[#fbfaf7] p-4 text-sm">
-            <div className="flex items-center gap-2 font-semibold text-teal">
-              <ShieldCheck size={17} aria-hidden="true" />
-              Paiement sécurisé sur Maxi Trouvaille
-            </div>
-            <div className="flex items-start gap-2 text-muted">
-              <Truck size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
-              <span>{deliveryEstimate}</span>
-            </div>
-            <div className="flex items-start gap-2 text-muted">
-              <Store size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
-              <span>
-                {isDropshipping
-                  ? "Expédié par notre partenaire logistique, suivi et service client assurés par Maxi Trouvaille"
-                  : product.source === "internal"
-                    ? "Vendu et expédié par Maxi Trouvaille"
-                    : "Annonce vendeur externe"}
-              </span>
-            </div>
-            <div className="flex items-start gap-2 text-muted">
-              <RotateCcw
-                size={17}
-                aria-hidden="true"
-                className="mt-0.5 shrink-0"
-              />
-              <span>{`${product.condition} · 14 jours pour changer d'avis`}</span>
-            </div>
-          </div>
-
-          {/* Simple lien texte : en bouton pleine largeur, il avait exactement le
-            meme poids que "Ajouter au panier" et lui volait l'attention. */}
-          <Link
-            href="#message-produit"
-            className="focus-ring mt-4 inline-flex items-center gap-2 rounded-md py-1 text-sm font-semibold text-teal underline-offset-4 hover:underline"
-          >
-            <MessageCircle size={16} aria-hidden="true" />
-            Une question sur ce produit ?
-          </Link>
 
           <p className="mt-5 text-sm leading-6 text-muted">
             {getPublicDescription(product.description)}
@@ -401,11 +415,13 @@ export default async function ProductPage({
         </div>
       </section>
       <ProductMessageForm
+        key={product.id}
         product={{
           id: product.id,
           slug: product.slug,
-          name: product.name,
+          name: displayName,
           price: product.price,
+          availabilityOnRequest: onRequest,
         }}
       />
       <section className="container-page pb-12">
@@ -451,8 +467,7 @@ export default async function ProductPage({
             </div>
           ) : (
             <p className="mt-5 rounded-md bg-[#f6f1e8] p-4 text-sm font-bold text-muted">
-              Pas encore d&apos;avis sur ce produit. Vous l&apos;avez commandé ?
-              Partagez votre expérience, elle aidera les prochains clients.
+              Pas encore d&apos;avis sur ce produit.
             </p>
           )}
         </div>

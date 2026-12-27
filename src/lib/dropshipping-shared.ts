@@ -79,6 +79,7 @@ export type DropshippingOrder = {
   estimatedMarginCents: number;
   shippingPriceCents: number;
   trackingNumber?: string;
+  supplierChannel?: "cj";
   supplierOrderReference?: string;
   internalNote?: string;
   followUpMessagePreparedAt?: string;

@@ -1143,7 +1143,7 @@ function lockedAdminState() {
 export default async function AdminPartnerProofsPage({
   searchParams,
 }: AdminPartnerProofsPageProps) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 

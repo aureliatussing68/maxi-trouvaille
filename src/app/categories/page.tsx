@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Nos rayons",
   description:
-    "Maison, cuisine, beauté, high-tech, accessoires, auto-moto, animaux, enfant, mode : tous les rayons Maxi Trouvaille.",
+    "Découvrez les rayons de Maxi Trouvaille, de la maison au high-tech en passant par les animaux et le bricolage.",
 };
 
 export default async function CategoriesPage() {
@@ -30,7 +30,7 @@ export default async function CategoriesPage() {
       <PageHeader
         eyebrow="Nos rayons"
         title="Trouvez votre bonheur par univers"
-        description="Maison, cuisine, beauté, high-tech, accessoires, outillage, auto-moto, animaux, enfant, mode, gaming : chaque rayon regroupe des produits malins à petits prix."
+        description="Maison, cuisine, beauté, high-tech, accessoires, outillage, auto-moto, animaux, mode et gaming."
       />
       <section className="container-page py-10">
         <div className="mb-8 grid gap-3 rounded-lg border border-line bg-paper p-4 shadow-sm md:grid-cols-[1fr_auto] md:items-center">
@@ -40,12 +40,11 @@ export default async function CategoriesPage() {
               Achat en confiance
             </p>
             <h2 className="mt-2 text-2xl font-black">
-              Des rayons clairs, un paiement sécurisé.
+              Comment vérifier la disponibilité d’un article ?
             </h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
-              Parcourez les rayons, ajoutez au panier et payez par carte en
-              toute sécurité. Chaque commande est suivie jusqu&apos;à la
-              livraison.
+              Pour un article sur demande, sélectionnez « Vérifier la disponibilité ».
+              Nous vous répondrons par e-mail, sans engagement ni paiement.
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row md:justify-end">
@@ -85,23 +84,22 @@ export default async function CategoriesPage() {
             <BadgeEuro className="text-teal" size={22} aria-hidden="true" />
             <h2 className="mt-3 text-base font-bold">Prix clairs</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Prix tout compris et frais de livraison affichés avant le
-              paiement.
+              Les frais de livraison sont indiqués avant le paiement.
             </p>
           </div>
           <div className="rounded-lg border border-line bg-paper p-4 shadow-sm">
             <Truck className="text-teal" size={22} aria-hidden="true" />
-            <h2 className="mt-3 text-base font-bold">Livraison suivie</h2>
+            <h2 className="mt-3 text-base font-bold">Délai de livraison</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Numéro de suivi et réception estimée 7 à 14 jours ouvrés.
+              Le délai dépend de l’article. Vous pouvez nous le demander
+              depuis sa fiche.
             </p>
           </div>
           <div className="rounded-lg border border-line bg-paper p-4 shadow-sm">
             <ShieldCheck className="text-teal" size={22} aria-hidden="true" />
-            <h2 className="mt-3 text-base font-bold">Photos fidèles</h2>
+            <h2 className="mt-3 text-base font-bold">Sans engagement</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Les photos des fiches produit correspondent à l&apos;article
-              expédié.
+              Une demande de disponibilité ne réserve aucun article.
             </p>
           </div>
         </div>

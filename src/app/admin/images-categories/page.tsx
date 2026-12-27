@@ -154,7 +154,7 @@ function lockedAdminState() {
 }
 
 export default async function AdminCategoryImagesPage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 

@@ -15,7 +15,7 @@ import { PageHeader } from "@/components/PageHeader";
 export const metadata: Metadata = {
   title: "À propos",
   description:
-    "Découvrez Maxi Trouvaille : une boutique en ligne française de trouvailles utiles à petits prix, avec paiement sécurisé, livraison suivie et service client réactif.",
+    "Découvrez Maxi Trouvaille, une boutique en ligne française d’articles pour la maison, les loisirs et le quotidien.",
 };
 
 type Commitment = {
@@ -27,8 +27,8 @@ type Commitment = {
 const commitments: Commitment[] = [
   {
     icon: PackageSearch,
-    title: "Une sélection choisie à la main",
-    text: "Nous passons du temps à dénicher des produits utiles, malins ou astucieux, et chaque fiche est relue et vérifiée avant d'être mise en vente.",
+    title: "Des articles sur demande",
+    text: "Demandez la disponibilité d’un article depuis sa fiche, sans réservation ni paiement.",
   },
   {
     icon: ShieldCheck,
@@ -38,7 +38,7 @@ const commitments: Commitment[] = [
   {
     icon: Truck,
     title: "Une livraison suivie",
-    text: "Chaque commande part avec un numéro de suivi. Le délai estimé est affiché sur la fiche produit avant l'achat, sans surprise.",
+    text: "Une fois la commande expédiée, consultez la page Suivi colis avec votre numéro de suivi.",
   },
   {
     icon: Headphones,
@@ -72,11 +72,9 @@ export default function AboutPage() {
               en trouver un bon. Alors nous le faisons pour vous.
             </p>
             <p>
-              Maison, cuisine, high-tech, auto, animaux, enfant, mode... nous
-              parcourons les catalogues, comparons, sélectionnons, puis nous
-              rédigeons des fiches claires avec le vrai prix, le vrai délai de
-              livraison et de vraies photos. Ce qui ne nous convainc pas ne
-              rentre pas en boutique.
+              De la cuisine au high-tech, les articles sont classés par rayon.
+              Si vous voyez « Vérifier la disponibilité », écrivez-nous depuis
+              la fiche pour connaître le délai de livraison estimé.
             </p>
             <p>
               Le résultat : une boutique à taille humaine, des rayons faciles à
@@ -91,7 +89,7 @@ export default function AboutPage() {
             Nos engagements
           </p>
           <h2 className="mt-2 text-2xl font-black">
-            Ce que vous garantit chaque commande
+            De la demande à la livraison
           </h2>
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
             {commitments.map((item) => {
@@ -119,14 +117,13 @@ export default function AboutPage() {
           <div>
             <p className="flex items-center gap-2 text-sm font-bold uppercase text-teal">
               <Sparkles size={16} aria-hidden="true" />
-              Nouveautés chaque semaine
+              Notre catalogue
             </p>
             <h2 className="mt-2 text-xl font-black">
               Envie de voir nos trouvailles du moment ?
             </h2>
             <p className="mt-2 max-w-xl text-sm leading-6 text-muted">
-              Le catalogue évolue en permanence : nouveaux produits, promotions
-              et retours en stock. Il y a toujours quelque chose à découvrir.
+              Filtrez les articles par rayon ou recherchez un produit par nom.
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">

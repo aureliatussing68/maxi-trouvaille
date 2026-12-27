@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { tenterCommandeFournisseurCj } from "@/lib/cj-client";
 import {
+  claimOrderEffect,
+  finishOrderEffect,
   markDropshippingOrderPaid,
+  releaseExpiredOrder,
   updateDropshippingOrder,
 } from "@/lib/dropshipping-server";
 import type { DropshippingOrder } from "@/lib/dropshipping-shared";
-import { recordEmailFailureIfReal } from "@/lib/email-incidents";
 import {
   sendCheckoutConfirmationEmail,
   sendNewOrderAlertEmail,
@@ -50,127 +52,84 @@ export async function POST(request: Request) {
     );
   }
 
-  if (event.type === "checkout.session.completed") {
-    const session = event.data.object as Stripe.Checkout.Session;
-    let paidOrder: DropshippingOrder | null = null;
-    let storageFailed = false;
+  const ack = () => NextResponse.json({ received: true });
+  if (event.type !== "checkout.session.completed" &&
+      event.type !== "checkout.session.async_payment_succeeded" &&
+      event.type !== "checkout.session.expired") return ack();
 
-    if (session.id && session.metadata?.hasDropshippingItems === "true") {
-      try {
-        paidOrder = await markDropshippingOrderPaid(session.id);
-      } catch {
-        // On NE sort PAS ici. Auparavant, un echec d'enregistrement renvoyait
-        // un 500 immediat : la commande n'etait ni stockee NI signalee par
-        // email, et le commercant n'apprenait rien. Or c'est exactement le
-        // moment ou il a le plus besoin d'etre prevenu. On note l'echec, on
-        // envoie les emails, et on renvoie le 500 a la toute fin pour que
-        // Stripe reessaie l'enregistrement.
-        storageFailed = true;
-      }
-    }
-
-    // Commande fournisseur CJ : LE maillon automatique de la chaine.
-    // Totalement isole — un echec ici ne change JAMAIS la reponse a Stripe
-    // (le paiement client est deja encaisse et enregistre) et n'empeche
-    // JAMAIS les emails de partir. Inerte tant que CJ_ENABLED n'est pas
-    // "true" : deploiement sans risque avant meme que le compte CJ existe.
-    // Chaque issue (transmis, refuse, echoue) s'ecrit dans la commande :
-    // le statut et la note interne disent toujours ou elle en est.
-    if (paidOrder) {
-      try {
-        const cj = await tenterCommandeFournisseurCj(paidOrder);
-
-        if (cj.tente && cj.reussi) {
-          await updateDropshippingOrder(paidOrder.id, {
-            status: "commande-fournisseur",
-            supplierOrderReference: cj.cjOrderId,
-            internalNote: cj.paye
-              ? `Commande CJ ${cj.cjOrderId} creee et payee du solde automatiquement.`
-              : `Commande CJ ${cj.cjOrderId} creee automatiquement — RESTE A PAYER depuis le solde CJ (CJ_AUTOPAY desactive).`,
-          });
-        } else if (cj.tente && !cj.reussi) {
-          await updateDropshippingOrder(paidOrder.id, {
-            status: "probleme-fournisseur",
-            internalNote: `Echec commande automatique CJ : ${cj.erreur} — a commander manuellement.`,
-          });
-          console.error(
-            `[webhook] commande CJ impossible pour ${paidOrder.orderNumber} : ${cj.erreur}`,
-          );
-        } else if (!cj.tente && !cj.raison.includes("non configure")) {
-          // Connecteur actif mais commande non transmissible (produit non
-          // mappe, pays inconnu…) : on le dit dans la commande, sans bruit
-          // quand le connecteur est simplement absent.
-          await updateDropshippingOrder(paidOrder.id, {
-            internalNote: `Commande automatique CJ non tentee : ${cj.raison}.`,
-          });
-        }
-      } catch (error) {
-        console.error("[webhook] connecteur CJ en erreur inattendue :", error);
-      }
-    }
-
-    // Emails : totalement isoles du traitement paiement/stock ci-dessus.
-    // Un echec d'email ne doit jamais changer le code HTTP renvoye a Stripe,
-    // sinon Stripe rejoue l'evenement en boucle et la commande est retraitee.
-    // Sans cle d'envoi configuree, ces appels ne font strictement rien.
-    if (session.id) {
-      // Chaque envoi est isole ET trace. Le `catch` ne renvoie plus au
-      // silence : un echec laisse une trace durable (table email_incidents)
-      // et une ligne de niveau ERREUR dans les journaux d'execution.
-      // Sans cette trace, un client pouvait payer, ne rien recevoir, et
-      // personne ne l'apprenait jamais.
-      try {
-        const confirmation = await sendCheckoutConfirmationEmail({
-          session,
-          order: paidOrder,
-          stripe,
-        });
-
-        await recordEmailFailureIfReal({
-          kind: "confirmation-client",
-          reason: confirmation.sent ? "" : confirmation.reason,
-          recipient: session.customer_details?.email ?? "",
-          orderReference: paidOrder?.orderNumber ?? session.id,
-        });
-      } catch (error) {
-        console.error(
-          "[webhook] email de confirmation client impossible :",
-          error,
-        );
-      }
-
-      // Alerte interne, envoyee separement : si l'email client echoue, le
-      // commercant doit quand meme recevoir l'adresse de livraison.
-      try {
-        const alerte = await sendNewOrderAlertEmail({
-          session,
-          order: paidOrder,
-          stripe,
-        });
-
-        await recordEmailFailureIfReal({
-          kind: "alerte-commercant",
-          reason: alerte.sent ? "" : alerte.reason,
-          orderReference: paidOrder?.orderNumber ?? session.id,
-        });
-      } catch (error) {
-        console.error("[webhook] alerte commercant impossible :", error);
-      }
-    }
-
-    if (storageFailed) {
-      console.error(
-        `[webhook] enregistrement de la commande IMPOSSIBLE pour la session ${session.id} — paiement encaisse, fiche non ecrite. Stripe va reessayer.`,
-      );
-    }
-
-    if (storageFailed) {
-      return NextResponse.json(
-        { error: "Paiement confirme, mais traitement stock local a relancer." },
-        { status: 500 },
-      );
-    }
+  const session = event.data.object;
+  const live = secretKey.startsWith("sk_live_");
+  const mode = live ? "live" : "test";
+  if (session.metadata?.project !== "maxi-trouvaille" ||
+      session.metadata.hasDropshippingItems !== "true" || session.mode !== "payment") return ack();
+  if ((!live && !secretKey.startsWith("sk_test_")) ||
+      (live && process.env.VERCEL_ENV === "preview") ||
+      (!live && process.env.VERCEL_ENV === "production") ||
+      event.livemode !== live || session.livemode !== live ||
+      session.metadata.checkoutMode !== mode || !session.id?.startsWith(`cs_${mode}_`)) {
+    return NextResponse.json({ error: "Environnement incohérent." }, { status: 400 });
   }
 
-  return NextResponse.json({ received: true });
+  try {
+    if (event.type === "checkout.session.expired") {
+      if (session.status === "expired" && session.payment_status === "unpaid") {
+        await releaseExpiredOrder(session.id);
+      }
+      return ack();
+    }
+    if (session.status !== "complete" || session.payment_status !== "paid") return ack();
+    if (session.currency !== "eur" || !session.amount_total) throw new Error("invalid_total");
+
+    const order = await markDropshippingOrderPaid(session.id, session.amount_total, live);
+    if (!live) return ack();
+
+    // Independent durable claims, including for different Stripe event IDs.
+    // Unknown outcomes are for human review, never a blind second purchase.
+    async function run(kind: "customer" | "merchant" | "supplier", send: () => Promise<boolean>) {
+      if (!(await claimOrderEffect(session.id, kind))) return;
+      let done = false;
+      try {
+        done = await send();
+      } catch {
+        // Keep private data and provider responses out of the logs.
+      }
+      await finishOrderEffect(session.id, kind, done);
+      if (!done) console.error("[stripe] Action à vérifier", order.orderNumber, kind);
+    }
+
+    await Promise.all([
+      run("customer", async () => {
+        const result = await sendCheckoutConfirmationEmail({ session, order, stripe });
+        return result.sent || result.reason === "deja_envoye";
+      }),
+      run("merchant", async () => (await sendNewOrderAlertEmail({ session, order, stripe })).sent),
+      run("supplier", () => submitSupplierOrder(order)),
+    ]);
+    return ack();
+  } catch {
+    // Stripe may retry a database failure. There are no fallback email sends.
+    console.error("[stripe] Rapprochement nécessaire", event.id);
+    return NextResponse.json({ error: "Traitement à reprendre." }, { status: 503 });
+  }
+}
+
+async function submitSupplierOrder(order: DropshippingOrder) {
+  if (order.supplierOrderReference || order.status !== "a-traiter") return false;
+  const result = await tenterCommandeFournisseurCj(order);
+  if (result.tente && result.reussi) {
+    await updateDropshippingOrder(order.id, {
+      status: "commande-fournisseur",
+      supplierChannel: "cj",
+      supplierOrderReference: result.cjOrderId,
+      internalNote: result.paye ? "Commande CJ payée." : "Commande CJ créée. Paiement à vérifier.",
+    });
+    return true;
+  }
+  await updateDropshippingOrder(order.id, {
+    status: "probleme-fournisseur",
+    internalNote: result.tente
+      ? "Résultat CJ incertain. Vérifier chez CJ avant toute nouvelle commande."
+      : "Transmission CJ impossible. Vérifier la référence et le fournisseur.",
+  });
+  return false;
 }

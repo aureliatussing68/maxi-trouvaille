@@ -9,7 +9,7 @@ export const metadata = {
 };
 
 export default async function AdminReviewsPage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return (
       <section className="container-page py-12">
         <div className="max-w-2xl rounded-lg border border-line bg-paper p-6 shadow-sm">

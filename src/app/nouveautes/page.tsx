@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { PartnerCampaignLanding } from "@/components/PartnerCampaignLanding";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Nouveautés",
   description:

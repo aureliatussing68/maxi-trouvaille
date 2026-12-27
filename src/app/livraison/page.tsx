@@ -37,7 +37,7 @@ const deliveryPromises: DeliveryPromise[] = [
 export const metadata: Metadata = {
   title: "Livraison",
   description:
-    "Livraison suivie à domicile en 7 à 14 jours ouvrés, frais affichés avant paiement et suivi colis sur Maxi Trouvaille.",
+    "Découvrez les modes de livraison, les frais et le suivi de commande sur Maxi Trouvaille.",
 };
 
 export default async function ShippingPage() {
@@ -97,22 +97,12 @@ export default async function ShippingPage() {
           </p>
         </article>
         <article className="rounded-lg border border-line bg-paper p-6 shadow-sm">
-          <PackageCheck className="mb-4 text-teal" size={28} aria-hidden="true" />
-          <h2 className="text-xl font-black">
-            Point relais près de chez vous — 2,90 €
-          </h2>
-          <p className="mt-3 text-sm leading-6 text-muted">
-            Livraison en point relais (Mondial Relay ou équivalent) au plus
-            proche de votre adresse. Le point exact et le suivi vous sont
-            communiqués par email.
-          </p>
-        </article>
-        <article className="rounded-lg border border-line bg-paper p-6 shadow-sm">
           <Clock className="mb-4 text-teal" size={28} aria-hidden="true" />
-          <h2 className="text-xl font-black">Délai estimé : 7 à 14 jours ouvrés</h2>
+          <h2 className="text-xl font-black">Quel délai pour mon article ?</h2>
           <p className="mt-3 text-sm leading-6 text-muted">
-            Nos produits sont expédiés depuis les entrepôts de nos partenaires
-            logistiques. Le délai estimé est affiché sur chaque fiche produit.
+            Le délai de livraison dépend de l’article. Pour un produit sur
+            demande, sélectionnez « Vérifier la disponibilité » sur sa fiche
+            pour obtenir une estimation avant tout achat.
           </p>
         </article>
         <article className="rounded-lg border border-line bg-paper p-6 shadow-sm">

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { LockKeyhole, Pencil, Store } from "lucide-react";
 import { AddToCartButton } from "@/components/AddToCartButton";
+import { ProductAvailabilityLink } from "@/components/ProductAvailabilityLink";
 import { ReviewSummaryBadge } from "@/components/ReviewStars";
 import {
   getClientCategoryNameById,
@@ -60,11 +61,12 @@ export function ProductCard({
   const categoryName = getClientCategoryNameById(product.categoryId);
   const displayName = getDisplayProductName(product);
   const discountPercent = getRealDiscountPercent(product);
-  const showReferencePrice = shouldShowReferencePrice(product);
-  const isComingSoon = isClientComingSoonProduct(product);
+  const onRequest = product.availabilityOnRequest === true;
+  const showReferencePrice = !onRequest && shouldShowReferencePrice(product);
+  const isComingSoon = !onRequest && isClientComingSoonProduct(product);
   const canRenderPublicProduct = isClientPublicProduct(product);
   const canPurchase = isClientProductPurchasable(product);
-  const stockLabel = getStockLabel(product);
+  const stockLabel = onRequest ? null : getStockLabel(product);
 
   if (!canRenderPublicProduct) {
     const cardTitle = showAdminControls
@@ -116,7 +118,7 @@ export function ProductCard({
         <div className="relative aspect-square overflow-hidden bg-photo">
           <Image
             src={product.image}
-            alt={getClientProductImageAlt(product)}
+            alt={onRequest ? displayName : getClientProductImageAlt(product)}
             fill
             sizes="(min-width: 1280px) 270px, (min-width: 768px) 33vw, 50vw"
             className="object-cover transition duration-300 group-hover:scale-[1.04]"
@@ -135,7 +137,7 @@ export function ProductCard({
               -{discountPercent}%
             </span>
           ) : null}
-          {stockLabel.tone === "out" ? (
+          {stockLabel?.tone === "out" ? (
             <span className="absolute inset-x-0 bottom-0 bg-foreground/85 px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wide text-white">
               Rupture de stock
             </span>
@@ -177,17 +179,21 @@ export function ProductCard({
                   </span>
                 ) : null}
               </div>
-              {stockLabel.tone === "low" ? (
+              {stockLabel?.tone === "low" ? (
                 <p className="mt-1.5 text-[11px] font-bold text-rose">
                   {stockLabel.label}
                 </p>
               ) : null}
-              <AddToCartButton
-                productId={product.id}
-                className="mt-3 w-full"
-                label="Ajouter"
-                disabled={!canPurchase}
-              />
+              {onRequest ? (
+                <ProductAvailabilityLink slug={product.slug} name={displayName} compact />
+              ) : (
+                <AddToCartButton
+                  productId={product.id}
+                  className="mt-3 w-full"
+                  label="Ajouter"
+                  disabled={!canPurchase}
+                />
+              )}
             </>
           )}
           {showAdminControls && !isShowcase ? (

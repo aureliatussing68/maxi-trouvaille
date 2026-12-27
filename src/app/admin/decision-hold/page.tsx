@@ -847,7 +847,7 @@ export default async function AdminHoldDecisionPage({
 }: {
   searchParams?: Promise<DecisionSearchParams>;
 }) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return (
       <>
         <PageHeader

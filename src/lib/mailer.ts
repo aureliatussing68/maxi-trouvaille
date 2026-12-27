@@ -20,6 +20,7 @@ export type EmailRecipient = string | string[];
 
 export type SendEmailInput = {
   to: EmailRecipient;
+  idempotencyKey?: string;
   subject: string;
   html: string;
   text: string;
@@ -132,6 +133,7 @@ export async function sendEmail(
     const response = await fetch(RESEND_ENDPOINT, {
       method: "POST",
       headers: {
+        ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {}),
         Authorization: `Bearer ${settings.apiKey}`,
         "Content-Type": "application/json",
       },
@@ -152,9 +154,7 @@ export async function sendEmail(
       // Niveau ERREUR et non avertissement : un refus du service d'envoi
       // signifie qu'un client n'a rien recu. Le cas le plus frequent est un
       // HTTP 403 quand EMAIL_FROM n'utilise pas un domaine verifie.
-      console.error(
-        `[mailer] REFUS du service d'envoi (${response.status}) — expediteur="${input.from?.trim() || settings.from}" sujet="${input.subject}" : ${detail}`,
-      );
+      console.error("[mailer] Envoi refusé", response.status);
       return {
         ok: false,
         sent: false,
@@ -172,7 +172,7 @@ export async function sendEmail(
   } catch (error) {
     const detail =
       error instanceof Error ? error.message.slice(0, 300) : "erreur inconnue";
-    console.error(`[mailer] envoi IMPOSSIBLE (reseau) : ${detail}`);
+    console.error("[mailer] Envoi interrompu.");
     return { ok: false, sent: false, reason: "erreur_reseau", detail };
   }
 }

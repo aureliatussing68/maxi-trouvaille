@@ -47,6 +47,18 @@ const publicRouteAliases = [
 ];
 
 const nextConfig: NextConfig = {
+  // Archives, sauvegardes et créations publicitaires ne sont pas utilisées
+  // par le serveur. Conserver les données de pilotage utilisées par l’admin.
+  outputFileTracingExcludes: {
+    "/*": [
+      "backups/**/*",
+      "TIKTOK/**/*",
+      "business-maxi-trouvailles/backups/**/*",
+      "business-maxi-trouvailles/sauvegardes/**/*",
+      "business-maxi-trouvailles/exports-publicites/**/*",
+      "business-maxi-trouvailles/rapatriement-*/**/*",
+    ],
+  },
   async redirects() {
     return [
       ...publicRouteAliases,

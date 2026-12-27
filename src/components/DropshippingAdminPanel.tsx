@@ -38,7 +38,28 @@ type ConnectorStatus = {
   detail: string;
 };
 
+type OrderEffects = Partial<Record<"customer" | "merchant" | "supplier", string>>;
+
+function effectLabel(state?: string) {
+  switch (state) {
+    case "pending": return "En attente";
+    case "started": return "Démarré, résultat inconnu";
+    case "manual": return "À vérifier manuellement";
+    case "done": return "Effectué";
+    default: return "Non renseigné";
+  }
+}
+
+function needsSupplierCheck(order: DropshippingOrder, state?: string) {
+  return !order.supplierOrderReference?.trim() ||
+    order.status === "probleme-fournisseur" ||
+    (state !== undefined && state !== "done") ||
+    (order.status === "commande-fournisseur" && /paiement à vérifier/i.test(order.internalNote ?? ""));
+}
+
 type DropshippingAdminPanelProps = {
+  ordersUnavailable: boolean;
+  effects: Record<string, OrderEffects> | null;
   initialOrders: DropshippingOrder[];
   initialDraftProducts?: Product[];
   connectorStatus: ConnectorStatus[];
@@ -217,6 +238,8 @@ const draftProofZoneIds = Object.keys(
 
 export function DropshippingAdminPanel({
   initialOrders,
+  ordersUnavailable,
+  effects,
   initialDraftProducts = [],
   connectorStatus,
   dropshippingCategories,
@@ -226,7 +249,7 @@ export function DropshippingAdminPanel({
   const [message, setMessage] = useState(
     prefill?.title
       ? "Candidat charge depuis la selection. Verification humaine obligatoire."
-      : "Mode semi-automatique actif.",
+      : "Actualisez la page avant toute intervention.",
   );
   const [isImporting, setIsImporting] = useState(false);
   const [pricing, setPricing] = useState({
@@ -249,6 +272,12 @@ export function DropshippingAdminPanel({
     () => getDropshippingOrderOperationsSummary(orders),
     [orders],
   );
+
+  const rankedOrders = orders.map((order) => {
+    const states = effects?.[order.stripeSessionId ?? ""];
+    return { order, states, priority: needsSupplierCheck(order, states?.supplier) };
+  }).sort((a, b) => Number(b.priority) - Number(a.priority));
+  const priorities = rankedOrders.filter((entry) => entry.priority);
 
   async function updateOrder(
     orderId: string,
@@ -338,10 +367,10 @@ export function DropshippingAdminPanel({
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
           <div>
             <p className="text-sm font-black uppercase text-teal">
-              Commandes à traiter
+              Paiements réels uniquement
             </p>
             <h2 className="mt-2 text-2xl font-black">
-              Produits partenaires - Commandes à traiter
+              Suivi des commandes payées
             </h2>
           </div>
           <div className="rounded-md bg-[#f6f1e8] px-3 py-2 text-sm font-bold text-muted">
@@ -349,44 +378,55 @@ export function DropshippingAdminPanel({
           </div>
         </div>
 
-        <OrderOperationsSummaryPanel summary={orderOperationsSummary} />
-
-        {orders.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-line p-8 text-center">
-            <ClipboardList
-              className="mx-auto mb-3 text-teal"
-              size={34}
-              aria-hidden="true"
-            />
-            <h3 className="text-xl font-black">Aucune commande partenaire</h3>
-            <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted">
-              Les commandes partenaires apparaitront ici apres creation d&apos;une
-              session Stripe contenant un produit partenaire.
-            </p>
-            <div className="mx-auto mt-5 grid max-w-3xl gap-2 sm:grid-cols-4">
-              {[
-                "Préparer commande fournisseur",
-                "Marquer comme commandé",
-                "Ajouter numéro de suivi",
-                "Envoyer suivi au client",
-              ].map((label) => (
-                <button
-                  key={label}
-                  type="button"
-                  disabled
-                  className="inline-flex min-h-10 cursor-not-allowed items-center justify-center rounded-md border border-line px-3 text-xs font-black text-muted"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+        {ordersUnavailable ? (
+          <p role="alert" className="rounded-md bg-[#fff7ed] p-4 font-bold text-[#9a3412]">
+            Commandes illisibles. Vérifiez la connexion à la base avant toute intervention.
+          </p>
         ) : (
-          <div className="grid gap-5">
-            {orders.map((order) => (
-              <OrderCard key={order.id} order={order} onUpdate={updateOrder} />
+          <>
+            {!effects && (
+              <p role="alert" className="rounded-md bg-[#fff7ed] p-4 font-bold text-[#9a3412]">
+                Journal des envois indisponible. Vérifiez les e-mails et les commandes chez CJ avant toute nouvelle tentative.
+              </p>
+            )}
+            <OrderOperationsSummaryPanel
+              summary={orderOperationsSummary}
+              priorityCount={priorities.length}
+            />
+            {priorities.length > 0 && (
+              <div className="rounded-md bg-[#fff7ed] p-4 text-sm text-[#9a3412]">
+                <h3 className="font-black">Vérifications fournisseur prioritaires</h3>
+                <ul className="mt-2 grid gap-2">
+                  {priorities.map(({ order }) => (
+                    <li key={order.id}>
+                      <a className="focus-ring font-bold underline" href={`#commande-${order.id}`}>
+                        {order.orderNumber}
+                      </a>{" · "}
+                      {formatPrice(order.soldTotalCents + order.shippingPriceCents)}
+                      {!order.supplierOrderReference?.trim() && " · Référence manquante"}
+                      {order.status === "probleme-fournisseur" && " · Problème fournisseur"}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {orders.length === 0 && (
+              <p className="py-4 text-center text-sm text-muted">
+                Aucune commande payée en mode réel. Les sessions en attente, tests,
+                paiements échoués et remboursements sont exclus.
+              </p>
+            )}
+            {rankedOrders.map(({ order, states, priority }) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                effects={states}
+                priority={priority}
+                journalAvailable={effects !== null}
+                onUpdate={updateOrder}
+              />
             ))}
-          </div>
+          </>
         )}
       </section>
 
@@ -8931,7 +8971,9 @@ function getOrderStockDecrementBadge(order: DropshippingOrder) {
 
 function OrderOperationsSummaryPanel({
   summary,
+  priorityCount,
 }: {
+  priorityCount: number;
   summary: ReturnType<typeof getDropshippingOrderOperationsSummary>;
 }) {
   const hasStockExceptions = summary.stockExceptionCount > 0;
@@ -8940,26 +8982,26 @@ function OrderOperationsSummaryPanel({
     <div className="grid gap-3 border-y border-line bg-[#fbfaf7] px-1 py-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <OrderSafetyMetric
-          label="Commandes fournisseur"
-          value={`${summary.readyCount}/${summary.totalCount}`}
-          detail="Payees avec stock webhook ajuste"
-          className="text-teal"
+          label="Fournisseur à vérifier"
+          value={String(priorityCount)}
+          detail="Référence absente ou anomalie"
+          className={priorityCount ? "text-[#9a3412]" : "text-teal"}
         />
         <OrderSafetyMetric
-          label="Paiements confirmes"
+          label="Paiements confirmés"
           value={String(summary.paidCount)}
-          detail="Webhook Stripe paye"
+          detail="Commandes réelles"
         />
         <OrderSafetyMetric
-          label="Bloquees"
-          value={String(summary.blockedCount)}
-          detail="Action source verrouillee"
-          className={summary.blockedCount > 0 ? "text-[#9a3412]" : "text-teal"}
+          label="Stock ajusté"
+          value={String(summary.readyCount)}
+          detail="Après validation du paiement"
+          className="text-teal"
         />
         <OrderSafetyMetric
           label="Exceptions stock"
           value={String(summary.stockExceptionCount)}
-          detail="A reprendre avant fournisseur"
+          detail="À contrôler avant intervention"
           className={hasStockExceptions ? "text-[#9a3412]" : "text-teal"}
         />
       </div>
@@ -8968,7 +9010,7 @@ function OrderOperationsSummaryPanel({
         <div className="flex items-start gap-2 rounded-md bg-[#fff7ed] p-3 text-sm font-bold text-[#9a3412]">
           <AlertTriangle className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
           <div>
-            <div>Commandes payees avec stock webhook non valide: action fournisseur bloquee.</div>
+            <div>Stock à vérifier avant toute action fournisseur.</div>
             <div className="mt-1 text-xs">
               {summary.stockExceptions
                 .map((order) => `${order.orderNumber} (${order.status})`)
@@ -8981,8 +9023,7 @@ function OrderOperationsSummaryPanel({
         <div className="flex items-start gap-2 rounded-md bg-[#eef8f6] p-3 text-sm font-bold text-teal">
           <ShieldCheck className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
           <span>
-            Les actions fournisseur ne s&apos;ouvrent que si le paiement est confirme et le
-            stock webhook ajuste.
+            Un paiement client confirmé ne garantit pas la commande ni le règlement du fournisseur.
           </span>
         </div>
       )}
@@ -9012,9 +9053,15 @@ function OrderSafetyMetric({
 
 function OrderCard({
   order,
+  effects,
+  priority,
+  journalAvailable,
   onUpdate,
 }: {
   order: DropshippingOrder;
+  effects?: OrderEffects;
+  priority: boolean;
+  journalAvailable: boolean;
   onUpdate: (
     orderId: string,
     patch: {
@@ -9031,27 +9078,38 @@ function OrderCard({
   );
   const stockDecrementBadge = getOrderStockDecrementBadge(order);
   const supplierActionReadiness = getDropshippingSupplierActionReadiness(order);
-  const supplierActionsEnabled = supplierActionReadiness.ready;
+  const supplierActionsEnabled = supplierActionReadiness.ready && journalAvailable;
+  const canPrepare = supplierActionsEnabled && order.status === "a-traiter" &&
+    !order.supplierOrderReference?.trim() && !effects?.supplier;
+  const inFlight = effects?.supplier === "started" || effects?.supplier === "pending";
 
   return (
-    <article className="rounded-lg border border-line bg-[#fbfaf7] p-4">
+    <article id={`commande-${order.id}`} className="scroll-mt-24 rounded-lg border border-line bg-[#fbfaf7] p-4">
+      {priority && (
+        <p role="alert" className="mb-3 rounded-md bg-[#fff7ed] p-3 text-sm font-bold text-[#9a3412]">
+          {!order.supplierOrderReference?.trim() && "Référence fournisseur manquante. "}
+          {order.status === "probleme-fournisseur" && "Problème fournisseur signalé. "}
+          Vérifiez dans CJ ou chez le fournisseur si une commande existe et si elle a été payée.
+          Ne relancez aucun achat avant cette vérification.
+        </p>
+      )}
+      <div className="mb-4 grid gap-2 sm:grid-cols-3">
+        <Metric label="E-mail client" value={effectLabel(effects?.customer)} />
+        <Metric label="Alerte boutique" value={effectLabel(effects?.merchant)} />
+        <Metric label="Transmission CJ" value={effectLabel(effects?.supplier)} />
+      </div>
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-xl font-black">{order.orderNumber}</h3>
             <StatusBadge status={order.status} />
             <span className="rounded-md bg-paper px-2 py-1 text-xs font-black text-muted ring-1 ring-line">
-              Paiement : {order.paymentStatus}
+              Paiement réel confirmé
             </span>
             <span
               className={`rounded-md px-2 py-1 text-xs font-black ring-1 ${stockDecrementBadge.className}`}
             >
               {stockDecrementBadge.label}
-            </span>
-            <span
-              className={`rounded-md px-2 py-1 text-xs font-black ring-1 ${supplierActionReadiness.className}`}
-            >
-              {supplierActionReadiness.label}
             </span>
           </div>
           <div className="mt-3 grid gap-1 text-sm leading-6 text-muted">
@@ -9074,8 +9132,8 @@ function OrderCard({
 
         <div className="grid gap-1 rounded-md bg-paper p-3 text-sm">
           <div className="flex justify-between gap-5">
-            <span className="text-muted">Prix vendu</span>
-            <strong>{formatPrice(order.soldTotalCents)}</strong>
+            <span className="text-muted">Total payé</span>
+            <strong>{formatPrice(order.soldTotalCents + order.shippingPriceCents)}</strong>
           </div>
           <div className="flex justify-between gap-5">
             <span className="text-muted">Prix fournisseur</span>
@@ -9149,18 +9207,18 @@ function OrderCard({
         )}
         <span>
           {supplierActionsEnabled
-            ? "Actions fournisseur ouvertes: paiement confirme et stock webhook ajuste."
-            : `Actions fournisseur bloquees: ${supplierActionReadiness.detail}`}
+            ? "Enregistrez uniquement les références vérifiées. Ces actions ne passent aucun achat fournisseur."
+            : "Journal ou stock à vérifier avant toute intervention fournisseur."}
         </span>
       </div>
 
       <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_auto]">
         <button
           type="button"
-          disabled={!supplierActionsEnabled}
+          disabled={!canPrepare}
           onClick={() => onUpdate(order.id, { status: "pret-a-commander" })}
           className={`focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-paper px-3 text-sm font-black ${
-            supplierActionsEnabled
+            canPrepare
               ? "hover:bg-[#f1eadf]"
               : "cursor-not-allowed opacity-60"
           }`}
@@ -9182,11 +9240,12 @@ function OrderCard({
           />
           <button
             type="button"
-            disabled={!supplierActionsEnabled}
+            disabled={!supplierActionsEnabled || inFlight || !supplierOrderReference.trim()}
             onClick={() =>
               onUpdate(order.id, {
-                status: "commande-fournisseur",
-                supplierOrderReference,
+                status: order.status === "expedie" || order.status === "livre"
+                  ? order.status : "commande-fournisseur",
+                supplierOrderReference: supplierOrderReference.trim(),
               })
             }
             className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-r-md bg-foreground px-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-60"
@@ -9209,7 +9268,7 @@ function OrderCard({
           />
           <button
             type="button"
-            disabled={!supplierActionsEnabled}
+            disabled={!supplierActionsEnabled || inFlight || !trackingNumber.trim() || order.status === "livre"}
             onClick={() =>
               onUpdate(order.id, {
                 status: "expedie",
@@ -9224,7 +9283,7 @@ function OrderCard({
         </div>
         <button
           type="button"
-          disabled={!supplierActionsEnabled}
+          disabled={!supplierActionsEnabled || order.status !== "expedie" || !order.trackingNumber}
           onClick={() => onUpdate(order.id, { prepareFollowUp: true })}
           className="focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-brand px-3 text-sm font-black text-foreground hover:bg-[#ffd166] disabled:cursor-not-allowed disabled:opacity-60"
         >

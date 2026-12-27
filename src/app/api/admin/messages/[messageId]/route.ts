@@ -14,7 +14,7 @@ type RouteContext = {
 const allowedStatuses = ["escalade", "brouillon", "envoye"];
 
 export async function PATCH(request: Request, context: RouteContext) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 

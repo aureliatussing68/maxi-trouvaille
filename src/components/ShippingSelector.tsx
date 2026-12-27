@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, PackageCheck, Truck } from "lucide-react";
+import { PackageCheck, Truck } from "lucide-react";
 import { formatPrice } from "@/lib/format";
 import type { ShippingMethod, ShippingSelection } from "@/lib/shipping";
 
@@ -60,9 +60,7 @@ export function ShippingSelector({
   const selectedMethod = availableMethods.find(
     (method) => method.id === selection.methodId,
   );
-  const needsRelayDetails = selection.methodId === "mondial-relay";
   const needsAddress = selection.methodId === "colissimo";
-  const needsCustomer = needsRelayDetails || needsAddress;
 
   return (
     <section className="rounded-lg border border-line bg-paper p-5 shadow-sm">
@@ -117,17 +115,11 @@ export function ShippingSelector({
         </div>
       )}
 
-      {needsCustomer ? (
+      {needsAddress ? (
         <div className="mt-5 grid gap-4 rounded-lg border border-line bg-[#fbfaf7] p-4">
           <div className="flex items-center gap-2 text-sm font-black text-teal">
-            {needsAddress ? (
-              <PackageCheck size={18} aria-hidden="true" />
-            ) : (
-              <MapPin size={18} aria-hidden="true" />
-            )}
-            {needsAddress
-              ? "Adresse pour Colissimo domicile"
-              : "Informations pour Mondial Relay"}
+            <PackageCheck size={18} aria-hidden="true" />
+            Adresse de livraison en France
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
@@ -187,11 +179,6 @@ export function ShippingSelector({
               onChange={(email) => onChange(patchCustomer(selection, { email }))}
             />
           </div>
-          {needsRelayDetails ? (
-            <div className="rounded-md border border-dashed border-line bg-paper p-3 text-sm font-bold text-muted">
-              Choix du point relais à venir.
-            </div>
-          ) : null}
         </div>
       ) : null}
 

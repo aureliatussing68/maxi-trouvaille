@@ -49,12 +49,23 @@ export function getDisplayProductName(product: Pick<Product, "name">) {
  * conserve tel quel. On n'ajoute jamais rien.
  */
 const UNSUPPORTED_CLAIM_PATTERNS = [
+  /\b(?:exemplaires?|unit[eé]s?|articles?)\s+vendu(?:e?s?)\b/i,
+  /\d[\d .,]*\+?\s*(?:ventes?|commandes?|avis|vendu(?:e?s?)|utilisateurs?)\b/i,
   /\bnot[eé]e?s?\s*:?\s*\d/i,
   /\d[.,]\d\s*\/\s*5/,
   /\bacheteu(?:r|se)s?\b/i,
   /\bpl[eé]biscit/i,
   /\bavis\b\s*(?:client|verifi|vérifi)/i,
   /\bmeilleures?\s+ventes?\b/i,
+  /\b(?:kits?|lots?)\s+vendus?\b/i,
+  /\b(?:les?\s+)?plus\s+vendu(?:e?s?)\b/i,
+  /\d[\d\s.,]*\+?\s*(?:foyers?\s+[ée]quip|(?:ma[iî]tres?|conducteurs?|personnes?)\b.{0,40}adopt)/i,
+  /\br[ée]f[ée]rence\s+(?:mondiale|respect[ée]e|des?\s+(?:la\s+charge|streamers|barbiers)|chez\s+les)\b/i,
+  /\b(?:un\s+score|et\s+cette\s+r[ée]f[ée]rence|(?:constructeur|fabricant)\s+(?:mondial\s+)?reconnu)\b/i,
+  /\b(?:marque|qualit[ée])\s+reconnue\b/i,
+  /\bmat[ée]riel\s+(?:xiaomi\s+)?(?:officiel|d['’ ]origine)\b/i,
+  /^officiel\s+xiaomi\b/i,
+  /\b(?:rarement|le plus rapide)\s+[aà]\s+ce\s+prix\b/i,
   /\bbest.?sellers?\b/i,
 ];
 
@@ -118,12 +129,32 @@ const INTERNAL_COPY_PATTERNS = [
   /sous\s+r[eé]serve\s+de\s+valid/i,
   /v[eé]rification\s+en\s+cours/i,
   /droits\s+images/i,
+  /facile\s+[àa]\s+(?:stocker\s+et\s+)?exp[ée]dier/i,
 ];
 
 const REMOVABLE_SENTENCE_PATTERNS = [
   ...UNSUPPORTED_CLAIM_PATTERNS,
   ...INTERNAL_COPY_PATTERNS,
+  // La livraison est indiquée séparément selon la disponibilité réelle.
+  /\b(?:livraison|exp[ée]dition|entrep[oô]t)\b/i,
 ];
+
+// Certains imports accolent le lieu d'expédition ou une note à une
+// caractéristique. Conserver la partie descriptive et les mesures utiles.
+function cleanImportedSentence(sentence: string) {
+  const cleaned = sentence
+    .replace(/\s+officiel\s+(?=Xiaomi\b)/i, " ")
+    .replace(/\bexp[ée]di[ée]e?s?(?=\s|[.,:;]|$).*$/iu, "")
+    .replace(/\s*:\s*s[uû]r,\s*$/i, "")
+    .replace(/\s*[,—–]\s*(?:le disque externe le plus rapide|une sp[ée]cification qu.on trouve rarement)\s+[aà]\s+ce\s+prix\.?$/i, "")
+    .replace(/\.?,\s*marque\s+reconnue\b.*$/i, "")
+    .replace(/(?:^|\s*:\s*)[0-5][.,]\d{1,2}\s*\.?$/, "")
+    .replace(/[\s,:–—-]+$/, "")
+    .trim();
+  return cleaned && sentence.endsWith(".") && !cleaned.endsWith(".")
+    ? cleaned + "."
+    : cleaned;
+}
 
 /**
  * Description prete a etre montree : les phrases invendables ci-dessus sont
@@ -151,9 +182,10 @@ export function getPublicDescription(rawDescription: string | undefined) {
 
   return source
     .split(/(?<=[.;!?])\s+/)
+    .map(cleanImportedSentence)
     .filter(
       (sentence) =>
-        !REMOVABLE_SENTENCE_PATTERNS.some((pattern) => pattern.test(sentence)),
+        sentence && !REMOVABLE_SENTENCE_PATTERNS.some((pattern) => pattern.test(sentence)),
     )
     .join(" ")
     .replace(/\s+/g, " ")
@@ -171,10 +203,7 @@ export function getPublicFeatures(features: readonly string[] | undefined) {
 
   // Meme regle que ci-dessus : pas de repli sur la source. Si toutes les puces
   // sont fautives, on n'en montre aucune plutot que de toutes les montrer.
-  return source.filter(
-    (feature) =>
-      !REMOVABLE_SENTENCE_PATTERNS.some((pattern) => pattern.test(feature)),
-  );
+  return source.map(getPublicDescription).filter(Boolean);
 }
 
 /**

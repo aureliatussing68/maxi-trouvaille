@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     template: "%s | Maxi Trouvaille",
   },
   description:
-    "Les trouvailles malignes du moment à petits prix : maison, cuisine, high-tech, auto, animaux. Paiement sécurisé, livraison suivie, service client réactif.",
+    "Découvrez la sélection Maxi Trouvaille pour la maison, la cuisine, le high-tech, l’auto et les animaux. Vérifiez la disponibilité depuis chaque fiche.",
   metadataBase: new URL(siteUrl),
   manifest: "/manifest.webmanifest",
   formatDetection: {
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Maxi Trouvaille - Boutique en ligne à petits prix",
     description:
-      "Maison, cuisine, high-tech, auto, animaux : les trouvailles malignes du moment. Paiement sécurisé et livraison suivie.",
+      "Découvrez nos articles pour la maison, la cuisine, le high-tech, l’auto et les animaux. Consultez les fiches pour vérifier leur disponibilité.",
     url: siteUrl,
     siteName: "Maxi Trouvaille",
     locale: "fr_FR",
@@ -65,7 +65,7 @@ export const metadata: Metadata = {
         url: "/uploads/category-images/selection-partenaires.webp",
         width: 960,
         height: 640,
-        alt: "Maxi Trouvaille - une selection de produits du catalogue prets a etre expedies",
+        alt: "Maxi Trouvaille – une sélection de produits du catalogue",
       },
     ],
   },
@@ -73,7 +73,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Maxi Trouvaille - Boutique en ligne à petits prix",
     description:
-      "Maison, cuisine, high-tech, auto, animaux : les trouvailles malignes du moment. Paiement sécurisé et livraison suivie.",
+      "Découvrez nos articles pour la maison, la cuisine, le high-tech, l’auto et les animaux. Consultez les fiches pour vérifier leur disponibilité.",
     images: ["/uploads/category-images/selection-partenaires.webp"],
   },
   other: {

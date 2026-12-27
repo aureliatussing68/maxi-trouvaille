@@ -2,343 +2,222 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import {
-  CreditCard,
-  Loader2,
-  Minus,
-  Plus,
-  ShieldCheck,
-  ShoppingBag,
-  Trash2,
-  Truck,
-} from "lucide-react";
-import { useMemo, useState } from "react";
-import { type CartLine, useCart } from "@/components/CartProvider";
-import { ShippingSelector } from "@/components/ShippingSelector";
-import { useShippingSelection } from "@/components/useShippingSelection";
-import { clampQuantity, formatPrice } from "@/lib/format";
+import { ArrowRight, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { MAX_CART_UNITS, useCart, useCartDetails } from "@/components/CartProvider";
 import {
   getClientProductImageAlt,
   getClientPublicDeliveryEstimate,
-  isClientComingSoonProduct,
-  isClientProductPurchasable,
   type Product,
 } from "@/lib/catalog-client";
+import { formatPrice } from "@/lib/format";
+import { getDisplayProductName } from "@/lib/product-display";
+import { getAvailableShippingMethods } from "@/lib/shipping";
 
-type DetailedCartLine = CartLine & {
-  product: Product;
-  lineTotal: number;
+const issueText = {
+  "on-request": "Sur demande. Vérifiez la disponibilité et le délai depuis la fiche avant tout achat.",
+  unavailable: "Cet article ne peut plus être commandé en ligne pour le moment.",
+  quantity: "La quantité choisie n’est plus disponible. Réduisez-la ou retirez cet article.",
+  removed: "Cette référence ne figure plus dans notre catalogue. Retirez-la pour poursuivre.",
 };
 
-function buildDetailedCartItems(
-  items: CartLine[],
-  products: Product[],
-): DetailedCartLine[] {
-  const productMap = new Map(products.map((product) => [product.id, product]));
-
-  return items
-    .map((item) => {
-      const product = productMap.get(item.productId);
-      if (!product || !isClientProductPurchasable(product)) {
-        return null;
-      }
-
-      const quantity = clampQuantity(item.quantity, product.stock);
-
-      return {
-        productId: item.productId,
-        quantity,
-        product,
-        lineTotal: product.price * quantity,
-      };
-    })
-    .filter((line): line is DetailedCartLine => Boolean(line));
-}
+const primary =
+  "focus-ring inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-foreground px-5 py-3 text-sm font-black text-white hover:bg-[#2b2b2b]";
 
 export function CartView({ products }: { products: Product[] }) {
-  const { items, updateQuantity, removeItem } = useCart();
-  const detailedItems = useMemo(
-    () => buildDetailedCartItems(items, products),
-    [items, products],
-  );
-  const subtotal = detailedItems.reduce(
-    (total, item) => total + item.lineTotal,
-    0,
-  );
-  const shippingProducts = detailedItems.map((item) => item.product);
-  const {
-    selection,
-    setSelection,
-    availableMethods,
-    shippingPrice: shipping,
-    validation,
-  } = useShippingSelection(shippingProducts);
-  const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const blockedItems = detailedItems.filter(
-    (item) => !isClientProductPurchasable(item.product),
-  );
-  const total = subtotal + shipping;
+  const { updateQuantity, removeItem, totalQuantity } = useCart();
+  const { payable, blocked, isHydrated, overLimit } = useCartDetails(products);
+  const methods = getAvailableShippingMethods(payable.map((item) => item.product));
+  const subtotal = payable.reduce((sum, item) => sum + item.lineTotal, 0);
+  const canContinue =
+    !overLimit && !blocked.length && payable.length > 0 && methods.length > 0;
 
-  async function startCheckout() {
-    if (blockedItems.length > 0) {
-      setCheckoutError(
-        "Retirez les produits non disponibles avant de passer au paiement.",
-      );
-      return;
-    }
-
-    if (!validation.ok) {
-      setCheckoutError(validation.error);
-      return;
-    }
-
-    setIsCheckoutLoading(true);
-    setCheckoutError(null);
-
-    try {
-      const response = await fetch("/api/checkout", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ items, shipping: selection }),
-      });
-
-      const data = (await response.json()) as { url?: string; error?: string };
-
-      if (!response.ok || !data.url) {
-        throw new Error(
-          data.error ?? "Impossible d'ouvrir le paiement sécurisé.",
-        );
-      }
-
-      window.location.assign(data.url);
-    } catch (error) {
-      setCheckoutError(
-        error instanceof Error
-          ? error.message
-          : "Impossible d'ouvrir le paiement sécurisé.",
-      );
-    } finally {
-      setIsCheckoutLoading(false);
-    }
+  if (!isHydrated) {
+    return <p role="status" className="container-page py-10">Chargement du panier…</p>;
   }
 
-  if (detailedItems.length === 0) {
+  if (!payable.length && !blocked.length) {
     return (
       <div className="container-page py-12">
         <div className="rounded-lg border border-line bg-paper p-8 text-center shadow-sm">
-          <ShoppingBag
-            className="mx-auto mb-4 text-teal"
-            size={42}
-            aria-hidden="true"
-          />
-          <h1 className="text-2xl font-black">Votre panier est vide</h1>
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted">
-            Découvrez nos trouvailles à petits prix : maison, cuisine,
-            high-tech, animaux et plus encore. Paiement sécurisé par carte et
-            livraison suivie.
-          </p>
-          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link
-              href="/boutique"
-              className="focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-foreground px-5 py-2.5 text-sm font-black text-white hover:bg-[#2b2b2b]"
-            >
-              <ShieldCheck size={17} aria-hidden="true" />
-              Découvrir la boutique
-            </Link>
-            <Link
-              href="/promotions"
-              className="focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-white px-5 py-2.5 text-sm font-black hover:bg-[#f1eadf]"
-            >
-              <Truck size={17} aria-hidden="true" />
-              Voir les promotions
-            </Link>
+          <ShoppingBag className="mx-auto mb-4 text-teal" size={42} aria-hidden="true" />
+          <h2 className="text-2xl font-black">Votre panier est vide</h2>
+          <div className="mx-auto mt-6 max-w-xs">
+            <Link href="/boutique" className={primary}>Découvrir la boutique</Link>
           </div>
         </div>
       </div>
     );
   }
 
+  function removeButton(productId: string, name: string) {
+    return (
+      <button
+        type="button"
+        className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-bold text-rose hover:bg-[#fff1f2]"
+        aria-label={`Retirer du panier : ${name}`}
+        onClick={() => removeItem(productId)}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        Retirer
+      </button>
+    );
+  }
+
   return (
-    <div className="container-page grid gap-8 py-10 lg:grid-cols-[1fr_360px]">
-      <section className="grid gap-4">
-        {detailedItems.map((item) => (
+    <div className="container-page grid items-start gap-8 py-10 lg:grid-cols-[1fr_360px]">
+      <section aria-label="Articles du panier" className="grid gap-4">
+        {overLimit && (
+          <p role="status" className="rounded-lg border border-[#fed7aa] bg-[#fff7ed] p-4 text-sm leading-6 text-[#9a3412]">
+            Vous pouvez commander jusqu’à {MAX_CART_UNITS} articles à la fois.
+            Réduisez les quantités avant de continuer.
+          </p>
+        )}
+        {blocked.length > 0 && (
+          <div role="status" className="rounded-lg border border-[#fed7aa] bg-[#fff7ed] p-4 text-sm leading-6 text-[#9a3412]">
+            <h2 className="font-black">Panier à vérifier</h2>
+            <p>
+              Le paiement est suspendu pour l’ensemble du panier. Corrigez ou
+              retirez les articles signalés ci-dessous avant de continuer.
+            </p>
+          </div>
+        )}
+        {blocked.map(({ productId, product, quantity, reason }) => (
+          <article key={productId} className="rounded-lg border border-[#fed7aa] bg-paper p-4 shadow-sm">
+            <h3 className="font-black">{product ? getDisplayProductName(product) : "Article retiré du catalogue"}</h3>
+            <p className="mt-1 text-sm text-muted">Quantité demandée {quantity}</p>
+            <p className="mt-2 text-sm leading-6 text-[#9a3412]">{issueText[reason]}</p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              {reason === "on-request" && product && (
+                <Link
+                  href={`/produit/${product.slug}`}
+                  className="focus-ring inline-flex min-h-11 items-center gap-1 text-sm font-bold text-teal underline"
+                >
+                  Voir la fiche et demander la disponibilité
+                  <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+              )}
+              {reason === "quantity" && (
+                <button
+                  type="button"
+                  className="focus-ring min-h-11 text-sm font-bold text-teal underline"
+                  onClick={() => updateQuantity(productId, 1)}
+                >
+                  Passer à une unité
+                </button>
+              )}
+              {removeButton(productId, product ? getDisplayProductName(product) : "article retiré")}
+            </div>
+          </article>
+        ))}
+        {payable.map(({ product, quantity, lineTotal, stock }) => (
           <article
-            key={item.productId}
-            className="grid gap-4 rounded-lg border border-line bg-paper p-4 shadow-sm sm:grid-cols-[128px_1fr]"
+            key={product.id}
+            className="grid grid-cols-[80px_1fr] gap-4 rounded-lg border border-line bg-paper p-4 shadow-sm sm:grid-cols-[128px_1fr]"
           >
             <div className="relative aspect-square overflow-hidden rounded-md bg-[#ede7db]">
               <Image
-                src={item.product.image}
-                alt={getClientProductImageAlt(item.product)}
+                src={product.image}
+                alt={getClientProductImageAlt(product)}
                 fill
-                sizes="128px"
+                sizes="(max-width: 639px) 80px, 128px"
                 className="object-cover"
               />
             </div>
-
-            <div className="grid gap-4">
+            <div className="grid min-w-0 gap-4">
               <div className="flex flex-wrap justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-black">{item.product.name}</h2>
-                  <p className="mt-1 text-sm text-muted">
-                    {item.product.condition}
+                  <h3 className="text-lg font-black">
+                    <Link href={`/produit/${product.slug}`} className="focus-ring hover:text-teal">
+                      {getDisplayProductName(product)}
+                    </Link>
+                  </h3>
+                  <p className="mt-1 text-sm text-muted">{product.condition}</p>
+                  <p className="mt-2 text-xs font-bold text-muted">
+                    {getClientPublicDeliveryEstimate(product)}
                   </p>
-                  {isClientComingSoonProduct(item.product) ? (
-                    <p className="mt-2 w-fit rounded-md border border-[#fed7aa] bg-[#fff7ed] px-3 py-1 text-xs font-black text-[#9a3412]">
-                      Bientôt disponible sur Maxi Trouvailles
-                    </p>
-                  ) : (
-                    <p className="mt-2 text-xs font-bold text-muted">
-                      {getClientPublicDeliveryEstimate(item.product)}
-                    </p>
-                  )}
                 </div>
-                <div className="text-right">
-                  <div className="text-lg font-black">
-                    {formatPrice(item.lineTotal)}
-                  </div>
-                  <div className="text-sm text-muted">
-                    {formatPrice(item.product.price)} / unité
-                  </div>
+                <div>
+                  <div className="text-lg font-black">{formatPrice(lineTotal)}</div>
+                  <div className="text-sm text-muted">{formatPrice(product.price)} / unité</div>
                 </div>
               </div>
-
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex h-11 items-center rounded-md border border-line">
                   <button
                     type="button"
-                    className="focus-ring flex h-11 w-11 items-center justify-center rounded-l-md hover:bg-[#f1eadf]"
-                    aria-label="Retirer une unité"
-                    onClick={() =>
-                      updateQuantity(item.productId, item.quantity - 1)
-                    }
+                    className="focus-ring flex h-11 w-11 items-center justify-center rounded-l-md hover:bg-[#f1eadf] disabled:opacity-40"
+                    aria-label={`Retirer une unité de ${getDisplayProductName(product)}`}
+                    disabled={quantity <= 1}
+                    onClick={() => updateQuantity(product.id, quantity - 1)}
                   >
-                    <Minus size={16} />
+                    <Minus size={16} aria-hidden="true" />
                   </button>
-                  <span className="w-10 text-center text-sm font-black">
-                    {item.quantity}
-                  </span>
+                  <span className="w-10 text-center text-sm font-black">{quantity}</span>
                   <button
                     type="button"
-                    className="focus-ring flex h-11 w-11 items-center justify-center rounded-r-md hover:bg-[#f1eadf]"
-                    aria-label="Ajouter une unité"
-                    disabled={
-                      item.quantity >= item.product.stock ||
-                      !isClientProductPurchasable(item.product)
-                    }
-                    onClick={() =>
-                      updateQuantity(item.productId, item.quantity + 1)
-                    }
+                    className="focus-ring flex h-11 w-11 items-center justify-center rounded-r-md hover:bg-[#f1eadf] disabled:opacity-40"
+                    aria-label={`Ajouter une unité de ${getDisplayProductName(product)}`}
+                    disabled={quantity >= stock || totalQuantity >= MAX_CART_UNITS}
+                    onClick={() => updateQuantity(product.id, quantity + 1)}
                   >
-                    <Plus size={16} />
+                    <Plus size={16} aria-hidden="true" />
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-bold text-rose hover:bg-[#fff1f2]"
-                  onClick={() => removeItem(item.productId)}
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                  Retirer
-                </button>
+                {removeButton(product.id, getDisplayProductName(product))}
               </div>
-              {/*
-                Le chiffre brut de stock a ete retire le 05/08/2026 : il vaut
-                40 sur 244 fiches sur 309 et n'est jamais decremente apres une
-                vente. Afficher un nombre qui ne veut rien dire n'apporte rien
-                au client et fabrique un risque inutile. « Disponible » est
-                exact : les produits sont bien commandables.
-              */}
-              <p className="text-xs font-bold text-muted">
-                {item.product.stock > 0
-                  ? "Disponible à la commande"
-                  : "Rupture de stock"}
-              </p>
             </div>
           </article>
         ))}
-        {blockedItems.length > 0 ? (
-          <div className="rounded-lg border border-[#fed7aa] bg-[#fff7ed] p-4 text-sm font-semibold leading-6 text-[#9a3412]">
-            Certains produits du panier sont en validation et ne peuvent pas
-            encore etre payes. Retirez-les pour continuer.
-          </div>
-        ) : null}
-        <ShippingSelector
-          selection={selection}
-          onChange={setSelection}
-          availableMethods={availableMethods}
-          error={validation.ok ? undefined : validation.error}
-        />
-        {checkoutError ? (
-          <div className="rounded-lg border border-[#fecdd3] bg-[#fff1f2] p-4 text-sm font-semibold leading-6 text-rose">
-            {checkoutError}
-          </div>
-        ) : null}
       </section>
-
       <aside className="h-fit rounded-lg border border-line bg-paper p-5 shadow-sm">
         <h2 className="text-xl font-black">Récapitulatif</h2>
-        {/*
-          Article L221-14, dernier alinea : les restrictions de livraison
-          doivent etre indiquees « au plus tard au debut du processus de
-          commande ». Le site ne livre qu'en France metropolitaine — c'est code
-          en dur cote serveur — mais ne le disait nulle part : un client belge
-          ou guadeloupeen pouvait remplir tout le tunnel et payer avant de
-          l'apprendre.
-        */}
-        <p className="mt-3 text-sm font-semibold leading-6 text-muted">
-          Livraison en France métropolitaine uniquement.
-        </p>
-        <div className="mt-5 grid gap-3 text-sm">
-          <div className="flex justify-between gap-4">
-            <span className="text-muted">Sous-total</span>
-            <span className="font-bold">{formatPrice(subtotal)}</span>
+        {payable.length > 0 && (
+          <div className="mt-5 flex justify-between gap-4 text-sm">
+            <span className="text-muted">
+              {blocked.length ? "Articles commandables uniquement" : "Sous-total hors livraison"}
+            </span>
+            <span className="shrink-0 font-bold">{formatPrice(subtotal)}</span>
           </div>
-          <div className="flex justify-between gap-4">
-            <span className="text-muted">Livraison</span>
-            <span className="font-bold">{formatPrice(shipping)}</span>
-          </div>
-          <div className="border-t border-line pt-3">
-            <div className="flex justify-between gap-4 text-lg">
-              <span className="font-black">Total</span>
-              <span className="font-black">{formatPrice(total)}</span>
-            </div>
-          </div>
-        </div>
-        {validation.ok && blockedItems.length === 0 ? (
-          <button
-            type="button"
-            onClick={startCheckout}
-            disabled={isCheckoutLoading}
-            className="focus-ring mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-foreground px-5 py-3 text-sm font-black text-white hover:bg-[#2b2b2b] disabled:cursor-not-allowed disabled:opacity-65"
-          >
-            {isCheckoutLoading ? (
-              <Loader2 className="animate-spin" size={18} aria-hidden="true" />
-            ) : (
-              <CreditCard size={18} aria-hidden="true" />
-            )}
-            Payer par carte
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled
-            className="mt-6 inline-flex min-h-12 w-full cursor-not-allowed items-center justify-center rounded-md bg-muted/35 px-5 py-3 text-sm font-black text-muted"
-          >
-            {blockedItems.length > 0
-              ? "Produit bientôt disponible"
-              : "Choisissez votre livraison"}
-          </button>
         )}
+        <div className="mt-4 grid gap-2 text-sm leading-6 text-muted">
+          {blocked.length > 0 ? (
+            <p>Les articles signalés sont exclus du calcul. Aucun paiement ne peut être engagé.</p>
+          ) : !methods.length ? (
+            <p>
+              Aucun mode de livraison commun à ces articles.
+              {" "}<Link href="/contact" className="focus-ring font-bold underline">Contactez-nous</Link>
+              {" "}ou modifiez votre panier.
+            </p>
+          ) : (
+            <>
+              <p>Livraison en France métropolitaine uniquement.</p>
+              {methods.map((method) => (
+                <div key={method.id} className="flex justify-between gap-4">
+                  <span>{method.shortLabel}</span>
+                  <span>{formatPrice(method.price)}</span>
+                </div>
+              ))}
+              <p>Vous choisirez la livraison et vérifierez le total à l’étape suivante.</p>
+            </>
+          )}
+        </div>
+        <div className="mt-6">
+          {canContinue ? (
+            <Link href="/paiement" className={primary}>
+              Continuer vers la livraison
+              <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          ) : (
+            <button type="button" disabled className="min-h-12 w-full cursor-not-allowed rounded-md bg-muted/20 px-5 text-sm font-black text-muted">
+              Paiement indisponible
+            </button>
+          )}
+        </div>
         <Link
           href="/boutique"
           className="focus-ring mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-md border border-line px-5 py-3 text-sm font-black hover:bg-[#f1eadf]"
         >
-          Continuer mes trouvailles
+          Continuer mes achats
         </Link>
       </aside>
     </div>

@@ -396,7 +396,7 @@ async function analyzeWithOpenAi(files: File[], formData: FormData) {
 }
 
 export async function POST(request: Request) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 

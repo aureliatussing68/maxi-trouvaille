@@ -1,3 +1,5 @@
+import { committedUnits } from "@/lib/dropshipping-server";
+import { approvedUnits, checkoutReady, isQuarantined } from "@/lib/sale-policy";
 import { promises as fs } from "fs";
 import path from "path";
 import {
@@ -16,7 +18,7 @@ import { toPublicProduct, type PublicProduct } from "@/lib/public-product";
 import { mergeProducts, sanitizeQuickProducts } from "@/lib/quick-products";
 
 const quickProductsPath = path.join(process.cwd(), "data", "quick-products.json");
-const publicRootPath = path.join(process.cwd(), "public");
+
 
 export async function readQuickProducts(): Promise<Product[]> {
   try {
@@ -50,17 +52,29 @@ function getProductImageCandidates(product: Product) {
   );
 }
 
-function publicImagePath(image: string) {
-  const cleanImage = image.split("?")[0];
-  const match = cleanImage.match(
-    /^\/uploads\/(partner-products|quick-products)\/([a-z0-9][a-z0-9._-]*\.webp)$/i,
-  );
+// Only scan the two public catalogue directories. Share a scan between
+// concurrent product checks and keep the result for immutable deployments.
+let imageScan: Promise<Set<string>> | undefined;
 
-  if (!match) {
-    return null;
-  }
+async function readImageIndex() {
+  const [partner, quick] = await Promise.all([
+    fs.readdir(path.join(process.cwd(), "public/uploads/partner-products"), { withFileTypes: true })
+      .catch(() => []),
+    fs.readdir(path.join(process.cwd(), "public/uploads/quick-products"), { withFileTypes: true })
+      .catch(() => []),
+  ]);
+  const paths = new Set<string>();
+  for (const file of partner) if (file.isFile()) paths.add(`/uploads/partner-products/${file.name}`);
+  for (const file of quick) if (file.isFile()) paths.add(`/uploads/quick-products/${file.name}`);
+  return paths;
+}
 
-  return path.join(publicRootPath, "uploads", match[1], match[2]);
+function publicImageIndex() {
+  imageScan ??= readImageIndex().then((paths) => {
+    if (process.env.VERCEL !== "1" || !paths.size) imageScan = undefined;
+    return paths;
+  });
+  return imageScan;
 }
 
 export async function getPublicImageFileBlockers(product: Product) {
@@ -71,21 +85,12 @@ export async function getPublicImageFileBlockers(product: Product) {
     blockers.push("image_file_missing");
   }
 
+  const found = await publicImageIndex();
   for (const image of images) {
-    const localPath = publicImagePath(image);
-
-    if (!localPath) {
+    const clean = image.split("?")[0];
+    if (!/^\/uploads\/(partner-products|quick-products)\/[a-z0-9][a-z0-9._-]*\.webp$/i.test(clean)) {
       blockers.push("image_not_local_public_upload");
-      continue;
-    }
-
-    try {
-      const stat = await fs.stat(localPath);
-
-      if (!stat.isFile()) {
-        blockers.push("image_file_missing");
-      }
-    } catch {
+    } else if (!found.has(clean)) {
       blockers.push("image_file_missing");
     }
   }
@@ -94,7 +99,7 @@ export async function getPublicImageFileBlockers(product: Product) {
 }
 
 export async function isServerPublicProduct(product: Product) {
-  return isPublicProduct(product) && (await getPublicImageFileBlockers(product)).length === 0;
+  return !isQuarantined(product) && isPublicProduct(product) && (await getPublicImageFileBlockers(product)).length === 0;
 }
 
 async function filterServerPublicProducts(productList: Product[]) {
@@ -119,8 +124,32 @@ async function filterServerPublicProducts(productList: Product[]) {
  * (qui lit dropshipping.lastSyncAt). Tout ce qui sort vers une page passe par
  * toPublicProductList().
  */
+async function withAvailability(list: Product[]): Promise<Product[]> {
+  const limits = list.map(approvedUnits);
+  let used: Map<string, number> | undefined;
+  if (checkoutReady() && limits.some((limit) => limit > 0)) {
+    try {
+      used = await committedUnits(Boolean(process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_")));
+    } catch {
+      console.error("[catalogue] Stock non vérifiable, commande désactivée.");
+    }
+  }
+  return list.map((product, index) => {
+    const stock = used ? Math.max(0, limits[index] - (used.get(product.id) || 0)) : 0;
+    return { ...product, stock, availabilityOnRequest: stock === 0 };
+  });
+}
+
 async function getPublicSourceProducts() {
-  return filterServerPublicProducts(await getAllProducts());
+  const list = await filterServerPublicProducts(await getAllProducts());
+  // L’import historique marque tout le catalogue comme nouveau. Limiter la
+  // sélection aux dernières références marquées, par date de synchronisation.
+  const latest = new Set(list.filter(isNewProduct)
+    .sort((a, b) => (b.dropshipping?.lastSyncAt || "").localeCompare(a.dropshipping?.lastSyncAt || ""))
+    .slice(0, 24).map((product) => product.id));
+  return withAvailability(list.map((product) => product.dropshipping?.isNew && !latest.has(product.id)
+    ? { ...product, dropshipping: { ...product.dropshipping, isNew: false } }
+    : product));
 }
 
 /**
@@ -167,7 +196,8 @@ export async function getCatalogProductBySlug(slug: string) {
 
 export async function getPublicCatalogProductBySlug(slug: string) {
   const product = await getCatalogProductBySlug(slug);
-  return product && (await isServerPublicProduct(product)) ? product : undefined;
+  if (!product || !(await isServerPublicProduct(product))) return undefined;
+  return (await withAvailability([product]))[0];
 }
 
 export async function getCatalogProductsByCategory(categoryId: string) {

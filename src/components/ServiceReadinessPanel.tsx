@@ -9,6 +9,7 @@ import {
   Truck,
 } from "lucide-react";
 import type { StorefrontControlMetrics } from "@/lib/storefront-control-metrics";
+import { homeShowcaseCategoryIds } from "@/lib/catalog";
 
 type ServiceReadinessPanelProps = {
   metrics: StorefrontControlMetrics;
@@ -27,8 +28,8 @@ export function ServiceReadinessPanel({
     metrics.publicProductCount > 0
       ? pluralLabel(
           metrics.publicProductCount,
-          "article disponible",
-          "articles disponibles",
+          "article en ligne",
+          "articles en ligne",
         )
       : "Catalogue en préparation";
 
@@ -36,8 +37,8 @@ export function ServiceReadinessPanel({
     {
       icon: PackageCheck,
       value: visibleProductValue,
-      title: "Produits vérifiés",
-      text: "Chaque fiche est relue et vérifiée par notre équipe avant d'être mise en vente.",
+      title: "Notre catalogue",
+      text: "Pour un article sur demande, vérifiez sa disponibilité sans engagement ni paiement.",
     },
     {
       icon: ShieldCheck,
@@ -47,9 +48,9 @@ export function ServiceReadinessPanel({
     },
     {
       icon: Store,
-      value: pluralLabel(metrics.partnerCategoryCount, "rayon", "rayons"),
-      title: "Rayons clairs",
-      text: "Maison, cuisine, high-tech, animaux, enfant... tout est classé par univers.",
+      value: pluralLabel(homeShowcaseCategoryIds.length, "rayon", "rayons"),
+      title: "Nos univers",
+      text: "Parcourez les rayons maison, cuisine, high-tech ou animaux.",
     },
     {
       icon: Headphones,
@@ -86,12 +87,11 @@ export function ServiceReadinessPanel({
             Achat en confiance
           </p>
           <h2 className="mt-4 text-2xl font-black leading-tight sm:text-3xl">
-            Une boutique simple, un achat sans mauvaise surprise.
+            Des questions avant de commander ?
           </h2>
           <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-muted">
-            Paiement sécurisé par carte, livraison suivie et service client
-            unique : tout se passe sur Maxi Trouvaille, du panier jusqu&apos;à
-            la réception de votre colis.
+            Écrivez-nous depuis la fiche de l’article pour connaître sa
+            disponibilité et le délai de livraison estimé.
           </p>
           <div className="mt-4 grid gap-2 sm:grid-cols-3">
             {links.map((link) => {

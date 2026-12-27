@@ -85,7 +85,7 @@ function getCandidateClientDescription(candidate: Candidate) {
 }
 
 export default async function AdminProductSelectionPage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return (
       <>
         <PageHeader

@@ -62,7 +62,7 @@ export async function GET(request: Request) {
 
   const config = getCjConfig();
 
-  if (!config.configured) {
+  if (!config.configured || !config.enabled || process.env.VERCEL_ENV === "preview") {
     return NextResponse.json({
       etat: "connecteur CJ non configure — rien a faire",
       traitees: 0,
@@ -73,6 +73,8 @@ export async function GET(request: Request) {
   const aSuivre = orders
     .filter(
       (order) =>
+        order.stripeSessionId?.startsWith("cs_live_") &&
+        order.supplierChannel === "cj" &&
         order.status === "commande-fournisseur" &&
         Boolean(order.supplierOrderReference) &&
         order.paymentStatus === "paid",
