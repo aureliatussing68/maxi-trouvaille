@@ -1,3 +1,4 @@
+import { buyingGuides } from "@/lib/buying-guides";
 import type { MetadataRoute } from "next";
 import { categories, isPublicCategory } from "@/lib/catalog";
 import { getPublicProducts } from "@/lib/catalog-server";
@@ -23,6 +24,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     );
   const staticRoutes = [
     { path: "", priority: 1, changeFrequency: "daily" },
+    { path: "/guides-achat", priority: 0.85, changeFrequency: "weekly" },
+    ...buyingGuides.map(({ slug }) => ({ path: `/guides-achat/${slug}`, priority: 0.8, changeFrequency: "weekly" as const })),
     { path: "/boutique", priority: 0.95, changeFrequency: "daily" },
     { path: "/produits-partenaires", priority: 0.95, changeFrequency: "daily" },
     { path: "/nouveautes", priority: 0.92, changeFrequency: "daily" },

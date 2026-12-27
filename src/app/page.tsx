@@ -8,6 +8,7 @@ import {
   Sparkles,
   Truck,
 } from "lucide-react";
+import { GuideIndex } from "@/components/GuideIndex";
 import { SeasonalRequests } from "@/components/SeasonalRequests";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { CustomerSupportQuickLinks } from "@/components/CustomerSupportQuickLinks";
@@ -321,6 +322,8 @@ export default async function Home() {
           }}
         />
       </section>
+
+      <GuideIndex products={publicProducts} home />
 
       {promoCount > 0 ? (
         <section className="border-t border-line bg-[#faf7f0]">

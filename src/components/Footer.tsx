@@ -8,6 +8,7 @@ const shopLinks = [
   { href: "/boutique", label: "Boutique" },
   { href: "/produits-partenaires", label: "Rayons" },
   { href: "/nouveautes", label: "Nouveautés" },
+  { href: "/guides-achat", label: "Guides d’achat" },
 ];
 
 const helpLinks = [
@@ -52,9 +53,9 @@ export function Footer() {
             </span>
           </div>
           <p className="max-w-md text-sm leading-6 text-white/70">
-            Les trouvailles malignes du moment à petits prix : maison, cuisine,
-            high-tech, animaux et plus encore. Paiement sécurisé par carte,
-            livraison suivie et service client basé en France.
+            Guides pratiques et sélection d’articles pour le quotidien.
+            Pour les produits sur demande, notre équipe en Alsace vérifie le prix livré
+            et la disponibilité avant tout achat.
           </p>
         </div>
 
