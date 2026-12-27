@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { Loader2, MessageCircle, Send } from "lucide-react";
+import { shippingZoneError } from "@/lib/shipping";
 import { formatPrice } from "@/lib/format";
 import { IDENTITE_LEGALE } from "@/lib/legal-identity";
 
@@ -10,16 +11,18 @@ type ProductMessageFormProps = {
     id: string;
     slug: string;
     name: string;
-    price: number;
+    price: number | null;
     availabilityOnRequest?: boolean;
   };
 };
 
 export function ProductMessageForm({ product }: ProductMessageFormProps) {
   const onRequest = product.availabilityOnRequest === true;
+  const quote = product.price === null;
   const defaultMessage = onRequest
-    ? "Bonjour, pouvez-vous me confirmer la disponibilité de cet article et son délai de livraison estimé ? Merci."
+    ? "Bonjour, pouvez-vous me confirmer la disponibilité, le prix livraison comprise et le délai estimé ? Merci."
     : "Bonjour, ce produit est-il toujours disponible ?";
+  const [postalCode, setPostalCode] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [message, setMessage] = useState(defaultMessage);
@@ -30,15 +33,19 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
 
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status === "sending" || status === "direct") return;
+    if (status !== "idle" && status !== "error") return;
+    if (quote || postalCode.trim()) {
+      const problem = shippingZoneError({ customer: { postalCode } });
+      if (problem) {
+        setStatus("error");
+        setFeedback(problem);
+        return;
+      }
+    }
     setStatus("sending");
     setFeedback("");
 
     try {
-      const productUrl =
-        typeof window === "undefined"
-          ? `/produit/${product.slug}`
-          : `${window.location.origin}/produit/${product.slug}`;
       const response = await fetch("/api/messages", {
         method: "POST",
         headers: {
@@ -49,9 +56,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
           customerEmail,
           message,
           productId: product.id,
-          productName: product.name,
-          productPrice: product.price,
-          productUrl,
+          postalCode: postalCode.trim() || undefined,
         }),
       });
       const data = (await response.json()) as {
@@ -73,6 +78,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
             : "Votre message a bien été enregistré.",
       );
       if (data.directContact) return;
+      setPostalCode("");
       setCustomerName("");
       setCustomerEmail("");
       setMessage(defaultMessage);
@@ -99,11 +105,13 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="text-xs font-bold uppercase tracking-wide text-teal">Service client</p>
             <h2 id="titre-message-produit" className="mt-1 text-xl font-black sm:text-2xl">
-              {onRequest ? "Demande de disponibilité" : "Envoyer un message"}
+              {quote ? product.name : onRequest ? "Demande de disponibilité" : "Envoyer un message"}
             </h2>
-            <p className="mt-2 text-sm font-bold text-muted">
-              {product.name} · {formatPrice(product.price)}{onRequest ? " (prix indicatif hors port)" : ""}
-            </p>
+            {product.price !== null && (
+              <p className="mt-2 text-sm font-bold text-muted">
+                {product.name} · {formatPrice(product.price)}{onRequest ? " (prix indicatif hors port)" : ""}
+              </p>
+            )}
             {onRequest ? (
               <p className="mt-2 text-sm leading-5 text-muted">
                 Nous vous répondrons par e-mail. Cette demande est sans engagement,
@@ -113,56 +121,81 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
           </div>
         </div>
 
-        <form onSubmit={submitMessage} className="mt-5 grid gap-4">
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <form method="post" onSubmit={submitMessage} className="mt-5 grid gap-4">
+          {status !== "sent" && <fieldset
+            className="grid min-w-0 gap-4"
+            disabled={status === "sending" || status === "direct"}
+          >
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <label className="grid gap-2 text-sm font-bold">
+                Nom
+                <input
+                  value={customerName}
+                  autoComplete="name"
+                  maxLength={120}
+                  onChange={(event) => setCustomerName(event.target.value)}
+                  required
+                  className="focus-ring min-h-12 min-w-0 rounded-md border border-line px-3 text-base"
+                  placeholder="Votre nom"
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-bold">
+                Adresse e-mail
+                <input
+                  value={customerEmail}
+                  autoComplete="email"
+                  maxLength={180}
+                  onChange={(event) => setCustomerEmail(event.target.value)}
+                  required
+                  type="email"
+                  className="focus-ring min-h-12 min-w-0 rounded-md border border-line px-3 text-base"
+                  placeholder="vous@exemple.fr"
+                />
+              </label>
+            </div>
+
+            {onRequest && (
+              <label className="grid min-w-0 gap-1 text-sm font-bold">
+                Code postal de livraison{quote ? "" : " (facultatif)"}
+                <input
+                  autoComplete="postal-code"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]{5}"
+                  maxLength={5}
+                  required={quote}
+                  value={postalCode}
+                  onChange={(event) => setPostalCode(event.target.value)}
+                  className="focus-ring mt-1 min-h-12 w-full min-w-0 max-w-48 rounded-md border border-line px-3 text-base"
+                  placeholder="Ex. 67000"
+                />
+                <span className="text-sm font-normal text-muted">
+                  Pour estimer le port en France métropolitaine, Corse comprise. Inutile de donner votre adresse complète.
+                </span>
+              </label>
+            )}
             <label className="grid gap-2 text-sm font-bold">
-              Nom
-              <input
-                value={customerName}
-                autoComplete="name"
-                maxLength={120}
-                onChange={(event) => setCustomerName(event.target.value)}
+              Message
+              <textarea
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
                 required
-                className="focus-ring min-h-12 min-w-0 rounded-md border border-line px-3 text-base"
-                placeholder="Votre nom"
+                maxLength={onRequest ? 1950 : 2000}
+                rows={4}
+                className="focus-ring min-w-0 rounded-md border border-line px-3 py-3 text-base font-normal"
               />
             </label>
-            <label className="grid gap-2 text-sm font-bold">
-              Adresse e-mail
-              <input
-                value={customerEmail}
-                autoComplete="email"
-                maxLength={180}
-                onChange={(event) => setCustomerEmail(event.target.value)}
-                required
-                type="email"
-                className="focus-ring min-h-12 min-w-0 rounded-md border border-line px-3 text-base"
-                placeholder="vous@exemple.fr"
-              />
-            </label>
-          </div>
 
-          <label className="grid gap-2 text-sm font-bold">
-            Message
-            <textarea
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              required
-              maxLength={2000}
-              rows={4}
-              className="focus-ring min-w-0 rounded-md border border-line px-3 py-3 text-base font-normal"
-            />
-          </label>
+            <p className="text-sm leading-5 text-muted">
+              Pour vous répondre, Maxi Trouvaille enregistre votre demande et transmet
+              le produit, votre message, {onRequest ? "le code postal si renseigné et " : "et "}votre adresse e-mail à sa boîte de service
+              client via Resend et OVHcloud. Ne joignez aucune information bancaire.{" "}
+              <a className="focus-ring font-bold text-teal underline" href="/politique-confidentialite">
+                Confidentialité et droits
+              </a>
+            </p>
 
-          <p className="text-sm leading-5 text-muted">
-            Pour vous répondre, Maxi Trouvaille enregistre votre demande et transmet
-            le produit, votre message et votre adresse e-mail à sa boîte de service
-            client via Resend et OVHcloud. Ne joignez aucune information bancaire.{" "}
-            <a className="focus-ring font-bold text-teal underline" href="/politique-confidentialite">
-              Confidentialité et droits
-            </a>
-          </p>
-
+          </fieldset>}
           {feedback ? (
             <div
               role={status === "error" || status === "direct" ? "alert" : "status"}
@@ -176,7 +209,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
             </div>
           ) : null}
 
-          {status !== "direct" && <button
+          {status !== "direct" && status !== "sent" && <button
             type="submit"
             disabled={status === "sending"}
             className="focus-ring inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-foreground px-5 py-3 text-sm font-bold text-white hover:bg-[#2b2b2b] disabled:cursor-not-allowed disabled:opacity-65 sm:w-fit"
@@ -193,7 +226,12 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
                 : "Envoyer le message"}
           </button>}
         </form>
-        <p className="mt-4 text-sm text-muted">
+        {status === "sent" ? (
+          <a className="focus-ring mt-5 inline-flex min-h-11 items-center gap-2 rounded-md bg-teal px-4 font-bold text-white"
+            href={quote ? "/nouveautes#selection-saison" : "/boutique"}>
+            {quote ? "Voir les autres nouveautés" : "Retour à la boutique"}
+          </a>
+        ) : <p className="mt-4 text-sm text-muted">
           {status === "direct" ? "Adresse du service client" : "Vous préférez écrire directement au service client ?"}{" "}
           <a
             href={`mailto:${IDENTITE_LEGALE.email}?subject=${encodeURIComponent("Demande produit – " + product.name)}`}
@@ -201,7 +239,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
           >
             {IDENTITE_LEGALE.email}
           </a>
-        </p>
+        </p>}
       </div>
     </section>
   );

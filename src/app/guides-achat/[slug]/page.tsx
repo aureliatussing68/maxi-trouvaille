@@ -13,6 +13,12 @@ import { getDisplayProductName } from "@/lib/product-display";
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ slug: string }> };
 
+const measurementAdvice = {
+  rangement: "Demandez les dimensions extérieures de chaque bocal avec son couvercle.",
+  bureau: "Demandez la profondeur du support déplié à l’angle que vous utiliserez.",
+  sorties: "Demandez le poids à vide avec bouchon, la capacité et le diamètre maximal de la gourde.",
+};
+
 async function readGuide(params: Props["params"]) {
   const { slug } = await params;
   return buyingGuides.find((guide) => guide.slug === slug) ?? notFound();
@@ -63,6 +69,7 @@ export default async function Guide({ params }: Props) {
               <Check size={17} className="shrink-0 text-teal" aria-hidden="true" />{line}
             </li>)}
           </ul>
+          <p className="mt-3 text-sm leading-6 text-muted">{measurementAdvice[guide.slug]}</p>
         </aside>
       </div>
       {links.length > 0 && (
@@ -90,6 +97,13 @@ export default async function Guide({ params }: Props) {
             <span>{getDisplayProductName(product)}
               <span className="mt-1 block font-medium text-teal">{product.availabilityOnRequest ? "Sur demande, sans paiement" : "Consulter la fiche"}</span>
             </span>
+          </Link>
+        </div>
+      )}
+      {!product && links.length === 0 && (
+        <div className="mt-10 border-t border-line pt-6">
+          <Link href="/contact" className="focus-ring inline-flex min-h-11 items-center gap-2 font-bold text-teal underline">
+            Nous contacter pour vérifier les mesures
           </Link>
         </div>
       )}

@@ -49,7 +49,7 @@ test("shop flow", async (t) => {
     const key = new Headers(init.headers).get("idempotency-key");
     if (key?.startsWith("demande-produit/")) {
       requestAlerts.push({ key, data: JSON.parse(init.body) });
-      if (requestAlerts.length > 1) return new Response("mock failure", { status: 503 });
+      if (requestAlerts.length === 2) return new Response("mock failure", { status: 503 });
     } else {
       emails.push(key);
     }
@@ -110,7 +110,7 @@ test("shop flow", async (t) => {
     assert.equal(rows[0].productPrice, p.price);
     assert.equal(sessions.size, 0);
   });
-  await t.test("product alerts use the support inbox independently of checkout", async () => {
+  await t.test("product alerts use the support inbox independently of checkout", async (t) => {
     const [saved] = await readProductMessages();
     const env = { ...process.env };
     try {
@@ -166,6 +166,53 @@ test("shop flow", async (t) => {
       assert.equal(incidents.length, 1);
       assert.equal(incidents[0].reason, "reponse_503");
       assert.equal((await readProductMessages()).length, 3);
+      await t.test("seasonal quotes are approved references, never cart lines", async () => {
+        const { seasonalQuotes, quoteProduct } = load("../src/lib/seasonal-quotes");
+        const quote = { ...body, productId: quoteProduct(seasonalQuotes[0]).id,
+          productUrl: "https://example.invalid/", productPrice: 8900 };
+        for (const postalCode of [undefined, "", "1234", 67000, "00000", "97100", "67000\nAutre"]) {
+          assert.equal((await message(request({ ...quote, postalCode }))).status, 400);
+        }
+        assert.equal((await message(request({ ...quote, postalCode: "67000", country: "DE" }))).status, 400);
+        assert.equal((await message(request({ ...quote, productId: "devis-inconnu", postalCode: "67000" }))).status, 404);
+        assert.equal((await message(request({ ...quote, postalCode: "67000", message: "x".repeat(2000) }))).status, 400);
+        assert.equal((await readProductMessages()).length, 3);
+        assert.equal(requestAlerts.length, 2);
+        for (const [index, item] of seasonalQuotes.entries()) {
+          const productId = quoteProduct(item).id;
+          const postalCode = ["67000", "01000", "20000"][index];
+          const data = { ...quote, productId, postalCode };
+          const responses = await Promise.all([message(request(data)), message(request(data))]);
+          for (const res of responses) {
+            assert.equal(res.status, 200);
+            assert.equal((await res.json()).directContact, undefined);
+          }
+          const rows = (await readProductMessages()).filter(m => m.productId === productId);
+          assert.equal(rows.length, 1);
+          assert.equal(rows[0].productName, quoteProduct(item).name);
+          assert.equal(rows[0].productPrice, 0);
+          assert.equal(rows[0].productUrl, "https://maxitrouvaille.fr/demande-prix/" + item.slug);
+          assert.ok(rows[0].message.includes(postalCode));
+          const outgoing = requestAlerts.at(-1).data;
+          assert.equal(requestAlerts.length, 3 + index);
+          assert.deepEqual(outgoing.to, ["contact@maxitrouvaille.fr"]);
+          assert.equal(outgoing.reply_to, body.customerEmail);
+          assert.ok(outgoing.text.includes(item.reference) && outgoing.text.includes(postalCode));
+          assert.ok(!outgoing.text.includes(quote.productName));
+          assert.ok(!products.some(item => item.id === productId));
+          const attempt = await checkout(request({ ...cart, items: [{ productId, quantity: 1 }] }));
+          assert.ok(!attempt.ok);
+        }
+        assert.equal(sessions.size, 0);
+        assert.equal((await readDropshippingOrders()).length, 0);
+      });
+      await t.test("catalog enquiries can include an optional shipping postcode", async () => {
+        const question = { ...body, customerName: "Visiteur", message: "Prix livré ?" };
+        assert.equal((await message(request({ ...question, postalCode: "97400" }))).status, 400);
+        assert.equal((await message(request({ ...question, postalCode: "68000" }))).status, 200);
+        assert.ok(requestAlerts.at(-1).data.text.includes("68000"));
+        assert.equal(sessions.size, 0);
+      });
     } finally {
       for (const key of ["NODE_ENV", "VERCEL_ENV", "MAXI_EMAILS_ENABLED", "MAXI_ORDER_NOTIFICATION_EMAIL", "EMAIL_REPLY_TO"]) {
         if (env[key] === undefined) delete process.env[key];

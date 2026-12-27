@@ -106,7 +106,7 @@ export default async function AdminMessagesPage() {
                 <div className="mt-4 rounded-md bg-[#f6f1e8] p-4">
                   <div className="font-black">{message.productName}</div>
                   <div className="mt-1 text-sm font-bold text-muted">
-                    {formatPrice(message.productPrice)} - ID {message.productId}
+                    {message.productId.startsWith("devis-") ? "Prix à confirmer" : formatPrice(message.productPrice)} · ID {message.productId}
                   </div>
                   {message.productUrl ? (
                     <Link
