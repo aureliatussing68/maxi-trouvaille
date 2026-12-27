@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
-import { Grid2X2, PackageSearch, ShoppingBag, Sparkles } from "lucide-react";
+import { BookOpen, Grid2X2, PackageSearch, ShoppingBag, Sparkles } from "lucide-react";
 
 /**
  * Barre du bas, sur telephone.
  *
- * Les destinations sont figees : elles sont alignees sur les raccourcis de
- * l'application installee (manifest PWA) et un audit dedie verifie qu'aucune
- * page transactionnelle (panier, paiement, admin) n'atterrit ici.
+ * Les guides complètent les raccourcis de la boutique. Conserver les pages
+ * transactionnelles (panier, paiement, admin) hors de cette navigation.
  *
  * Ce qui a change, ce sont les MOTS. Trois systemes de navigation coexistaient
  * avec un vocabulaire different : cette barre disait "Partenaires" et
@@ -35,10 +34,14 @@ const mobileLinks = [
     href: "/nouveautes",
     label: "Nouveautés",
     icon: Sparkles,
-    activePaths: ["/nouveautes"],
+    activePaths: ["/nouveautes", "/demande-prix"],
   },
-  // « Promos » retire le 05/08/2026 : la page est vide tant que l'affichage
-  // des prix barres est coupe. Voir le commentaire dans Header.tsx.
+  {
+    href: "/guides-achat",
+    label: "Guides",
+    icon: BookOpen,
+    activePaths: ["/guides-achat"],
+  },
   {
     href: "/suivi-colis",
     label: "Suivi",
@@ -87,7 +90,7 @@ export function MobileDemoNav() {
                 aria-hidden="true"
                 className={isActive ? "text-brand" : undefined}
               />
-              <span className="whitespace-nowrap">{link.label}</span>
+              <span className="max-w-full text-center [overflow-wrap:anywhere]">{link.label}</span>
             </Link>
           );
         })}

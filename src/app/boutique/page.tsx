@@ -27,7 +27,7 @@ export default async function ShopPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const initialQuery = typeof params.q === "string" ? params.q : "";
+  const initialQuery = typeof params.q === "string" ? params.q.slice(0, 160) : "";
   const publicProducts = await getPublicProducts();
   const productIds = publicProducts.map((product) => product.id);
   const statsMap = await getProductStatsMap(productIds);
@@ -58,6 +58,7 @@ export default async function ShopPage({
       />
       <section className="container-page pb-8 pt-4 sm:pt-6">
         <ShopProductExplorer
+          key={initialQuery}
           products={publicProducts}
           statsByProductId={statsByProductId}
           reviewSummaryByProductId={reviewSummaryByProductId}
