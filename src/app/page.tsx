@@ -8,6 +8,7 @@ import {
   Sparkles,
   Truck,
 } from "lucide-react";
+import { SeasonalRequests } from "@/components/SeasonalRequests";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { CustomerSupportQuickLinks } from "@/components/CustomerSupportQuickLinks";
 import { HeroCarousel } from "@/components/HeroCarousel";
@@ -50,14 +51,14 @@ export const dynamic = "force-dynamic";
 const quickSignals = [
   {
     icon: CreditCard,
-    title: "Paiement sécurisé",
-    text: "Carte bancaire, sans création de compte obligatoire.",
-    href: "/paiement",
+    title: "Demande gratuite",
+    text: "Aucune carte nécessaire pour connaître le prix livré.",
+    href: "/boutique",
   },
   {
     icon: Truck,
-    title: "Livraison suivie",
-    text: "Un numéro sur chaque commande, suivi colis en un clic.",
+    title: "Suivre une commande",
+    text: "Retrouvez le suivi de votre colis avec votre numéro.",
     href: "/suivi-colis",
   },
   {
@@ -146,8 +147,8 @@ export default async function Home() {
             {/* Graisse normale, pas 900 : quand tout est en gras maximum, plus
                 rien ne ressort. Le titre reste seul en tete d'affiche. */}
             <p className="mt-4 max-w-lg text-base font-medium leading-6 text-white/90 sm:mt-5 sm:text-xl sm:leading-8">
-              Les trouvailles malignes du moment, à petits prix : maison,
-              cuisine, high-tech, auto, animaux et plus encore.
+              Des idées pour la maison, le bureau et la voiture.
+              Demandez le prix livré et le délai par e-mail, sans engagement.
             </p>
             {/* Une seule action principale. "Suivi colis" est un service
                 apres-vente : le mettre au meme niveau que "Voir la boutique"
@@ -163,10 +164,10 @@ export default async function Home() {
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>
               <Link
-                href={promoCount ? "/promotions" : "/categories"}
+                href={promoCount ? "/promotions" : "#selection-saison"}
                 className="focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-semibold text-white/85 underline-offset-4 transition hover:text-white hover:underline"
               >
-                {promoCount ? "Voir les promotions" : "Explorer les rayons"}
+                {promoCount ? "Voir les promotions" : "Voir les nouveautés"}
                 <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </div>
@@ -232,6 +233,8 @@ export default async function Home() {
           </div>
         </section>
       ) : null}
+
+      <SeasonalRequests />
 
       <section
         className="border-y border-line bg-paper"

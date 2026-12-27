@@ -17,6 +17,7 @@ import { notFound } from "next/navigation";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { ProductAvailabilityLink } from "@/components/ProductAvailabilityLink";
 import { ProductEngagement } from "@/components/ProductEngagement";
+import { affiliateLink } from "@/lib/affiliate-offers";
 import { ProductMessageForm } from "@/components/ProductMessageForm";
 import { ReviewSummaryBadge } from "@/components/ReviewStars";
 import { isAdminModeEnabled } from "@/lib/admin";
@@ -90,7 +91,9 @@ export async function generateMetadata({
     // ni suffixe commercial invente dans le nom, ni note fournisseur
     // invendable dans l'extrait affiche par Google.
     title: getDisplayProductName({ name: getProductSeoTitle(product) }),
-    description: product.availabilityOnRequest
+    description: !adminMode && affiliateLink(product)
+      ? `${getDisplayProductName(product)}. Lien affilié vers AliExpress, où vous trouverez le prix, les conditions et le vendeur.`
+      : product.availabilityOnRequest
       ? `${getDisplayProductName(product)}. Demandez la disponibilité et le délai de livraison de cet article sans engagement ni paiement.`
       : getPublicDescription(getProductSeoDescription(product)),
     robots: adminMode
@@ -129,6 +132,7 @@ export default async function ProductPage({
       : [product.image]
     : [];
   const showUpdatedMessage = adminMode && query.adminMessage === "updated";
+  const partnerUrl = adminMode ? undefined : affiliateLink(product);
   const onRequest = product.availabilityOnRequest === true;
   const badges = onRequest ? [] : getProductBadges(product);
   const isComingSoon = !onRequest && isComingSoonProduct(product);
@@ -251,12 +255,13 @@ export default async function ProductPage({
 
           {/* Le prix passe AVANT la description : c'est l'information que le
             client cherche en arrivant sur la fiche. */}
-          {isComingSoon ? (
+          {partnerUrl ? null : isComingSoon ? (
             <div className="mt-5 rounded-lg border border-[#fed7aa] bg-[#fff7ed] p-4 text-sm font-bold leading-6 text-[#9a3412]">
               Bientôt disponible sur Maxi Trouvaille
             </div>
           ) : (
             <div className="mt-5 flex flex-wrap items-end gap-3">
+              {onRequest ? <p className="w-full text-sm text-muted">Prix indicatif hors port</p> : null}
               <div className="text-[40px] font-black leading-none tracking-tight">
                 {formatPrice(product.price)}
               </div>
@@ -268,7 +273,21 @@ export default async function ProductPage({
             </div>
           )}
 
-          {stockLabel ? (
+          {partnerUrl ? (
+            <div className="mt-5 rounded-lg border border-[#bfe7df] bg-[#eef8f6] p-4">
+              <p className="text-sm font-bold text-teal">Lien affilié · AliExpress</p>
+              <p className="mt-2 text-sm leading-6">
+                Vous commandez et payez sur AliExpress. Vérifiez le vendeur, le prix livré,
+                le délai et les retours sur sa fiche. Maxi Trouvaille peut toucher une commission
+                si vous achetez via ce lien suivi par Awin.
+              </p>
+              <a href={partnerUrl} target="_blank" rel="sponsored nofollow noopener noreferrer"
+                className="focus-ring mt-4 flex min-h-12 items-center justify-center rounded-md bg-teal px-4 py-3 text-center font-bold text-white hover:bg-[#115e59]">
+                Voir le prix et acheter sur AliExpress
+                <span className="sr-only"> (nouvel onglet)</span>
+              </a>
+            </div>
+          ) : stockLabel ? (
             <>
               <div className="mt-4 flex items-center gap-2 text-sm">
                 <Boxes
@@ -339,8 +358,8 @@ export default async function ProductPage({
                 Sur demande · {product.condition}
               </p>
               <p className="mt-1 text-sm leading-6">
-                Demandez-nous si cet article est disponible et sous quel délai
-                il pourrait être livré. Aucun paiement n’est demandé.
+                Nous vérifions le prix livré, la disponibilité et le délai
+                avant tout achat. Aucun paiement n’est demandé.
               </p>
               <ProductAvailabilityLink slug={product.slug} name={displayName} />
             </div>
@@ -397,7 +416,12 @@ export default async function ProductPage({
                 ))}
               </ul>
             ) : null}
-            <div className="mt-4 grid gap-2 text-sm leading-6 text-muted">
+            {partnerUrl ? (
+              <p className="mt-4 text-sm leading-6 text-muted">
+                Consultez la fiche du vendeur sur AliExpress pour les informations de sécurité
+                et les coordonnées de l’opérateur responsable.
+              </p>
+            ) : <div className="mt-4 grid gap-2 text-sm leading-6 text-muted">
               <p>
                 Opérateur économique responsable de ce produit dans l&apos;Union
                 européenne, au sens du règlement (UE) 2023/988 relatif à la
@@ -410,11 +434,11 @@ export default async function ProductPage({
                 Pour toute question de sécurité concernant ce produit :{" "}
                 {champ("email")} — {champ("telephone")}.
               </p>
-            </div>
+            </div>}
           </div>
         </div>
       </section>
-      <ProductMessageForm
+      {partnerUrl ? null : <ProductMessageForm
         key={product.id}
         product={{
           id: product.id,
@@ -423,7 +447,7 @@ export default async function ProductPage({
           price: product.price,
           availabilityOnRequest: onRequest,
         }}
-      />
+      />}
       <section className="container-page pb-12">
         <div className="rounded-lg border border-line bg-paper p-6 shadow-sm">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">

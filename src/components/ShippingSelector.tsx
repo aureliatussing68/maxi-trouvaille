@@ -45,6 +45,7 @@ function Field({
         onChange={(event) => onChange(event.target.value)}
         className="focus-ring min-h-12 rounded-md border border-line px-3 text-base"
         type={type}
+        inputMode={autoComplete === "postal-code" ? "numeric" : undefined}
         autoComplete={autoComplete}
       />
     </label>
@@ -119,7 +120,7 @@ export function ShippingSelector({
         <div className="mt-5 grid gap-4 rounded-lg border border-line bg-[#fbfaf7] p-4">
           <div className="flex items-center gap-2 text-sm font-black text-teal">
             <PackageCheck size={18} aria-hidden="true" />
-            Adresse de livraison en France
+            Adresse en France métropolitaine, Corse comprise
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
@@ -151,7 +152,7 @@ export function ShippingSelector({
               </div>
             ) : null}
             <Field
-              label="Code postal"
+              label="Code postal (5 chiffres)"
               value={selection.customer.postalCode}
               autoComplete="postal-code"
               onChange={(postalCode) =>
@@ -192,7 +193,7 @@ export function ShippingSelector({
       ) : null}
 
       {error ? (
-        <div className="mt-4 rounded-md border border-[#fecdd3] bg-[#fff1f2] p-3 text-sm font-bold text-rose">
+        <div role="status" className="mt-4 rounded-md border border-[#fecdd3] bg-[#fff1f2] p-3 text-sm font-bold text-rose">
           {error}
         </div>
       ) : null}

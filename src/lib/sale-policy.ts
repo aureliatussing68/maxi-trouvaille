@@ -1,3 +1,5 @@
+import { pausedListings } from "@/lib/paused-listings";
+import { reservedForPartner } from "@/lib/affiliate-offers";
 import { getEmailSettings } from "@/lib/mailer";
 import type { Product } from "@/lib/catalog";
 
@@ -14,13 +16,13 @@ const inconsistent = new Set([
 ]);
 
 export function isQuarantined(product: Pick<Product, "slug">) {
-  return inconsistent.has(product.slug);
+  return inconsistent.has(product.slug) || pausedListings.has(product.slug);
 }
 
 // Server-only. Positive, cumulative sales ceilings by product slug, never a
 // supplier's unverified stock figure. Invalid or missing settings fail closed.
 export function approvedUnits(product: Product): number {
-  if (isQuarantined(product) || !product.dropshipping?.enabled) return 0;
+  if (isQuarantined(product) || reservedForPartner(product.slug) || !product.dropshipping?.enabled) return 0;
   try {
     const limits = JSON.parse(process.env.MAXI_VERIFIED_STOCK || "{}");
     const value = limits?.[product.slug];

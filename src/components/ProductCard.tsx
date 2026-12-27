@@ -163,12 +163,23 @@ export function ProductCard({
             et les boutons sont alignes sur la meme ligne, l'oeil peut balayer
             la rangee. */}
         <div className="mt-auto pt-3">
-          {isComingSoon ? (
+          {product.affiliateOffer ? (
+            <>
+              <p className="text-xs font-semibold text-muted">Lien affilié · AliExpress</p>
+              <Link
+                href={`/produit/${product.slug}`}
+                className="focus-ring mt-3 flex min-h-12 items-center justify-center rounded-md bg-teal px-2 text-center text-sm font-bold text-white"
+              >
+                Découvrir l’offre
+              </Link>
+            </>
+          ) : isComingSoon ? (
             <p className="rounded-md border border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-xs font-bold leading-5 text-[#9a3412]">
               Bientôt disponible
             </p>
           ) : (
             <>
+              {onRequest ? <p className="mb-1 text-xs text-muted">Prix indicatif hors port</p> : null}
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="text-xl font-black leading-none tracking-tight sm:text-2xl">
                   {formatPrice(product.price)}

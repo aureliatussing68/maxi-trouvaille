@@ -102,7 +102,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
               {onRequest ? "Demande de disponibilité" : "Envoyer un message"}
             </h2>
             <p className="mt-2 text-sm font-bold text-muted">
-              {product.name} · {formatPrice(product.price)}
+              {product.name} · {formatPrice(product.price)}{onRequest ? " (prix indicatif hors port)" : ""}
             </p>
             {onRequest ? (
               <p className="mt-2 text-sm leading-5 text-muted">

@@ -8,7 +8,7 @@ import {
 } from "@/lib/catalog";
 import { approvedUnits, checkoutReady, isQuarantined } from "@/lib/sale-policy";
 import { getDisplayProductName, getPublicDescription } from "@/lib/product-display";
-import { validateShippingSelection, type ShippingCustomerDetails } from "@/lib/shipping";
+import { shippingZoneError, validateShippingSelection, type ShippingCustomerDetails } from "@/lib/shipping";
 import { recordDropshippingCheckoutDraft } from "@/lib/dropshipping-server";
 
 export const runtime = "nodejs";
@@ -74,7 +74,6 @@ function parseShipping(input: unknown) {
   }
 
   if (
-    !/^\d{5}$/.test(clean.postalCode) ||
     !/^\+?[\d ().-]+$/.test(clean.phone) ||
     !/^\d{8,15}$/.test(clean.phone.replace(/\D/g, "")) ||
     !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(clean.email)
@@ -121,6 +120,8 @@ export async function POST(request: Request) {
   if (!cartLines) return fail("Vérifiez votre panier. Une commande doit contenir de 1 à 50 articles.");
   const shipping = parseShipping(payload.shipping);
   if (!shipping) return fail("Vérifiez vos coordonnées et votre mode de livraison.");
+  const zoneError = shippingZoneError(payload.shipping);
+  if (zoneError) return fail(zoneError);
 
   const secretKey = process.env.STRIPE_SECRET_KEY;
   if (!secretKey || !checkoutReady()) return fail(unavailable, 503);
