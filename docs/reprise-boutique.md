@@ -53,7 +53,7 @@ Vider les plafonds et désactiver les nouveaux paiements réels. Identifier les 
 
 ## Catalogue du 27 décembre 2026
 
-Les 189 suspensions réversibles de `src/lib/paused-listings.ts` s'ajoutent aux sept fiches en quarantaine. Le motif correspond au premier filtre bloquant. Les 34 articles conservés restent sur demande. Les trois recherches saisonnières distinctes ouvrent une demande par e-mail, sans panier. Pour réintégrer une référence, contrôler la variante, les visuels et les droits, le coût TTC rendu, le stock, le suivi, la sécurité, les délais et les retours. En vente directe, appliquer ensuite les contrôles d'encaissement ci-dessus.
+Les 189 suspensions réversibles de `src/lib/paused-listings.ts` s'ajoutent aux sept fiches en quarantaine. Le motif correspond au premier filtre bloquant. Les 34 articles conservés restent sur demande. Les trois nouveautés distinctes ouvrent un formulaire de prix livré sans panier. Le contact par courriel reste disponible en secours. Pour réintégrer une référence, contrôler la variante, les visuels et les droits, le coût TTC rendu, le stock, le suivi, la sécurité, les délais et les retours. En vente directe, appliquer ensuite les contrôles d'encaissement ci-dessus.
 
 ## Affiliation AliExpress France
 
@@ -63,3 +63,28 @@ Le parcours externe reste désactivé tant que le compte éditeur et le partenar
 2. Dans `src/lib/affiliate-offers.ts`, renseigner l'identifiant **public** éditeur dans `settings.publisherId`. Chaque objet de `settings.offers` contient le slug, le lien public complet généré (`url`) et la date de fin de validité ou de prochain contrôle (`expiresAt`, UTC ISO avec millisecondes). Accepter seulement un lien HTTPS Awin complet avec awinmid, awinaffid et ued. Ne pas modifier un lien fourni pour faire passer le contrôle.
 3. Vérifier en préproduction le marquage public, la destination et l'absence de bouton panier. Une offre inscrite bloque toujours Stripe, même après expiration. Un lien expiré, ambigu ou non reconnu ramène à la demande de renseignements. Pour arrêter le partenariat, vider l'identifiant public et vérifier les plafonds avant de retirer des lignes.
 4. Exécuter `node --require tsx/cjs --test scripts/affiliate-offers.test.mjs scripts/shipping-zone.test.mjs`, puis les tests de vente sur base locale. Aucun achat réel dans ces tests.
+
+
+## Demandes de prix livré
+
+- Le composant `SeasonalRequests` et les pages `/demande-prix/[slug]` partagent les trois références de `src/lib/seasonal-quotes.ts`. Un identifiant de demande commence par `devis-`. Aucune de ces références ne crée une fiche à vendre, un paiement ou une commande fournisseur.
+- Le serveur contrôle la référence et le code postal métropolitain, conserve les zéros initiaux puis ajoute le code au texte du message. Il est obligatoire pour ces trois devis et facultatif sur une fiche du catalogue en attente. Aucun prix n’est attribué au devis. Le registre historique conserve une valeur technique de zéro et l’administration affiche « Prix à confirmer ».
+- Les demandes suivent le circuit habituel de la boîte professionnelle. Les messages avec code postal ne passent pas par la préparation automatique de brouillon. Une panne de messagerie ne doit pas provoquer de deuxième envoi du même formulaire. L’adresse de secours reste disponible.
+- Pour chaque modification, tester une demande valide et un doublon, une référence inconnue et une destination hors zone, puis contrôler la boîte destinataire, la référence et le champ de réponse en environnement isolé. Le scénario de `scripts/shop-flow.test.mjs` utilise une base PostgreSQL locale neuve et intercepte les envois.
+
+## Plan de travail proposé à ATLAS
+
+Répartir le travail sur une seule référence pilote. Les rôles ci-dessous décrivent des missions à attribuer par ATLAS. Ce document ne lance aucun agent. Conserver un relevé privé daté, une seule personne responsable de chaque prise de contact et un seul déploiement à la fois.
+
+| Rôle | Travail attendu et critère de fin |
+| --- | --- |
+| ATLAS | Consulter les tâches et échanges déjà en cours. Choisir une fiche pilote et centraliser les preuves. Écarter les doublons avant de confier une action. |
+| HUNTER | Identifier la variante exacte, les conditions, le stock daté et le coût livré en France. Vérifier les demandes déjà envoyées avant de rédiger une relance. |
+| MIDAS | Calculer la contribution avec le devis réel, le coût des retours et la date de règlement. Signaler toute avance de fonds. Pour l’affiliation, établir l’assiette et la commission éligible. |
+| PIXEL | Vérifier les dimensions, le visuel autorisé et la correspondance avec le guide. Distinguer les exemples des caractéristiques produit. |
+| HERMES | En simulation, suivre la commande du paiement à la livraison et au retour. Vérifier le traitement d’un échec ou d’une réponse en double. Les anciennes commandes restent au dirigeant. |
+| NOVA | Préparer une réponse à la demande de prix et une réponse en cas d’indisponibilité. Ne pas annoncer d’expédition sans justificatif. |
+| TITAN | Contrôler le formulaire mobile, le suivi des clics autorisés en préversion et le blocage de l’encaissement hors stock validé. Vérifier la révision déployée. |
+| VIRAL | Préparer une publication pour le guide retenu. Attendre une offre livrable ou un lien approuvé avant diffusion. |
+
+Aucune remise en vente, dépense ou prise de contact ne découle de ce tableau. Une vente directe exige une preuve de livraison possible et de financement. Une offre affiliée exige l’accord du programme et un lien officiel dont le suivi a été contrôlé.

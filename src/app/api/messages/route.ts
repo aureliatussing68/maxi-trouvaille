@@ -1,5 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { getCatalogProductById, isServerPublicProduct } from "@/lib/catalog-server";
+import { quoteProduct, seasonalQuote } from "@/lib/seasonal-quotes";
+import { shippingZoneError } from "@/lib/shipping";
 import { notifyProductRequest } from "@/lib/product-alert";
 import { getDisplayProductName } from "@/lib/product-display";
 import {
@@ -74,25 +76,54 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Adresse e-mail invalide." }, { status: 400 });
   }
 
+  const isQuote = productId.startsWith("devis-");
+  const item = isQuote ? seasonalQuote(productId.slice("devis-".length)) : undefined;
+  if (isQuote && !item) {
+    return NextResponse.json({ error: "Cette sélection n’est plus disponible." }, { status: 404 });
+  }
+
+  const postalCode = getText(payload.postalCode);
+  if (item || payload.postalCode !== undefined) {
+    const problem = shippingZoneError({ customer: { postalCode },
+      country: payload.country, countryCode: payload.countryCode });
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  }
+  const fullMessage = postalCode ? `Code postal de livraison — ${postalCode}\n\n${message}` : message;
+  if (fullMessage.length > 2000) {
+    return NextResponse.json({ error: "Veuillez raccourcir votre message à 1 950 caractères." }, { status: 400 });
+  }
+
   let saved: ProductMessage | null;
   try {
-    // Le navigateur fournit uniquement la référence. Prix, nom et lien sont
-    // repris du catalogue, même pour les articles dont la vente est suspendue.
-    const product = await getCatalogProductById(productId);
-    if (!product || !(await isServerPublicProduct(product))) {
-      return NextResponse.json(
-        { error: "Produit introuvable. Actualisez la fiche avant de réessayer." },
-        { status: 404 },
-      );
+    // Mêmes contrôles pour tous les visiteurs. Le serveur fixe le nom, le prix et le lien.
+    // Les devis n’entrent jamais dans le catalogue et ne créent pas de commande.
+    let details;
+    if (item) {
+      details = {
+        productName: quoteProduct(item).name,
+        productPrice: 0, // Le registre exige un entier. L’interface indique « Prix à confirmer ».
+        productUrl: `/demande-prix/${item.slug}`,
+      };
+    } else {
+      const product = await getCatalogProductById(productId);
+      if (!product || !(await isServerPublicProduct(product))) {
+        return NextResponse.json(
+          { error: "Produit introuvable. Actualisez la fiche avant de réessayer." },
+          { status: 404 },
+        );
+      }
+      details = {
+        productName: getDisplayProductName(product),
+        productPrice: product.price,
+        productUrl: `/produit/${product.slug}`,
+      };
     }
     saved = await createProductMessage({
       customerName,
       customerEmail,
-      message,
+      message: fullMessage,
       productId,
-      productName: getDisplayProductName(product),
-      productPrice: product.price,
-      productUrl: `/produit/${product.slug}`,
+      ...details,
     });
   } catch {
     console.error("[messages] Enregistrement non confirmé.");
@@ -103,7 +134,7 @@ export async function POST(request: Request) {
   }
 
   // Un doublon a déjà été enregistré. Ne jamais le renvoyer.
-  if (saved && isSupportAiEnabled()) {
+  if (saved && !postalCode && isSupportAiEnabled()) {
     try {
       after(async () => {
         await prepareDraft(saved).catch(() => console.warn("[messages] Classement indisponible."));

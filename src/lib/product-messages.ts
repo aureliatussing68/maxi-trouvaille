@@ -149,8 +149,8 @@ function cleanText(value: unknown, maxLength: number) {
 // Les anciens formulaires acceptaient une URL arbitraire. Ne jamais en faire
 // un lien externe dans la boîte de réception ou la réponse de l'administrateur.
 function safeProductUrl(value: string | null) {
-  const slug = value?.match(/^(?:https:\/\/(?:www\.)?maxitrouvaille\.fr)?\/produit\/([a-z0-9_-]+)$/i)?.[1];
-  return slug ? `https://maxitrouvaille.fr/produit/${slug}` : "";
+  const localPath = value?.match(/^(?:https:\/\/(?:www\.)?maxitrouvaille\.fr)?\/((?:produit|demande-prix)\/[a-z0-9_-]+)$/i)?.[1];
+  return localPath ? `https://maxitrouvaille.fr/${localPath}` : "";
 }
 
 function normalizeDate(input: Date | string) {

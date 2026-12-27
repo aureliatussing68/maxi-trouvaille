@@ -1,45 +1,15 @@
-import { BedDouble, CarFront, Mail, Trees } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, BedDouble, CarFront, Trees } from "lucide-react";
 import { IDENTITE_LEGALE } from "@/lib/legal-identity";
+import { seasonalQuotes } from "@/lib/seasonal-quotes";
 
-const selection = [
-  {
-    reference: "AMiO 03568",
-    name: "Organisateur de coffre",
-    detail: "Avec compartiment isotherme",
-    icon: CarFront,
-    tone: "bg-[#fff3d4] text-[#815100]",
-  },
-  {
-    reference: "Amboise PD25833",
-    name: "Paire de taies d’oreiller",
-    detail: "Satin de coton · 50 × 70 cm",
-    icon: BedDouble,
-    tone: "bg-[#f0effc] text-[#51468c]",
-  },
-  {
-    reference: "Ribiland PRH090220X120",
-    name: "Housse de table rectangulaire",
-    detail: "220 × 120 × 70 cm",
-    icon: Trees,
-    tone: "bg-[#e6f5ee] text-teal",
-  },
-] as const;
+const presentation = {
+  "amio-03568": { icon: CarFront, tone: "bg-[#fff3d4] text-[#815100]" },
+  "amboise-pd25833": { icon: BedDouble, tone: "bg-[#f0effc] text-[#51468c]" },
+  "ribiland-prh090220x120": { icon: Trees, tone: "bg-[#e6f5ee] text-teal" },
+};
 
-function requestLink(item: Pick<(typeof selection)[number], "name" | "detail" | "reference">) {
-  const subject = `Demande de prix livré – ${item.reference}`;
-  const body = [
-    "Bonjour,",
-    "",
-    "Je m’intéresse à cet article de votre sélection sur demande.",
-    `${item.name} – ${item.detail} (${item.reference})`,
-    "",
-    "Mon code postal de livraison est [à compléter].",
-    "Pouvez-vous me confirmer sa disponibilité, son prix livraison comprise et le délai estimé ?",
-    "",
-    "Merci et bonne journée.",
-  ].join("\r\n");
-  return `mailto:${IDENTITE_LEGALE.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
+const selection = seasonalQuotes.map(item => ({ ...item, ...presentation[item.slug] }));
 
 export function SeasonalRequests() {
   return (
@@ -55,7 +25,7 @@ export function SeasonalRequests() {
         Trois nouveautés sur demande
       </h2>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
-        Indiquez votre code postal par e-mail pour vérifier le prix livré, la disponibilité
+        Indiquez votre code postal dans le formulaire pour vérifier le prix livré, la disponibilité
         et le délai. Votre demande ne déclenche ni commande ni paiement.
       </p>
       <ul className="mt-5 grid gap-3 md:grid-cols-3">
@@ -72,21 +42,21 @@ export function SeasonalRequests() {
               </div>
             </div>
             <div className="mt-auto pt-3">
-              <a
+              <Link
                 className="focus-ring flex min-h-11 items-center justify-center gap-2 rounded-md bg-teal px-3 text-sm font-bold text-white transition hover:bg-[#115e59]"
-                href={requestLink(item)}
-                aria-label={`Demander le prix livré par e-mail pour ${item.name} (${item.reference})`}
+                href={`/demande-prix/${item.slug}`}
+                aria-label={`Demander le prix livré pour ${item.name} (${item.reference})`}
               >
-                <Mail size={16} aria-hidden="true" />
                 Demander le prix livré
-              </a>
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
             </div>
           </li>
         ))}
       </ul>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Si votre messagerie ne s’ouvre pas, envoyez la référence et votre code postal à{" "}
-        <span className="select-all break-words font-bold text-teal">{IDENTITE_LEGALE.email}</span>.
+        Vous préférez nous écrire ? Envoyez la référence et votre code postal à{" "}
+        <a className="focus-ring select-all break-words font-bold text-teal underline" href={`mailto:${IDENTITE_LEGALE.email}`}>{IDENTITE_LEGALE.email}</a>.
       </p>
     </section>
   );

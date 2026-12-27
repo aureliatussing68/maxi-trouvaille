@@ -12,7 +12,8 @@ const calculators: Record<GuideSlug, { title: string; fields: Measure[] }> = {
     fields: [
       { label: "Largeur de l’étagère", unit: "cm", initial: "46" },
       { label: "Place prise par la charnière", unit: "cm", initial: "3", zeroAllowed: true },
-      { label: "Largeur de chacune des deux premières boîtes", unit: "cm", initial: "15" },
+      { label: "Largeur de la première boîte", unit: "cm", initial: "15" },
+      { label: "Largeur de la deuxième boîte", unit: "cm", initial: "15" },
       { label: "Largeur de la troisième boîte", unit: "cm", initial: "10" },
     ],
   },
@@ -44,17 +45,20 @@ function parseMeasure(raw: string, field: Measure) {
   return Number.isFinite(n) && (n > 0 || field.zeroAllowed) ? n : null;
 }
 
-function resultFor(slug: GuideSlug, [a, b, c, d]: number[]) {
+function resultFor(slug: GuideSlug, measures: number[]) {
   if (slug === "sorties") {
-    const weight = a + (b + c) / 1000;
+    const [bag, bottle, water] = measures;
+    const weight = bag + (bottle + water) / 1000;
     return { text: `Environ ${numberFormat.format(weight)} kg au départ.`, warning: false };
   }
-  const used = slug === "rangement" ? b + 2 * c + d : b + c + d;
-  const remaining = Math.round((a - used) * 100) / 100;
+  const [available, ...occupied] = measures;
+  const used = occupied.reduce((sum, length) => sum + length, 0);
+  const remaining = Math.round((available - used) * 100) / 100;
   const amount = numberFormat.format(Math.abs(remaining));
   if (remaining < 0) return { text: `Il manque ${amount} cm.`, warning: true };
   if (remaining === 0) return { text: "Tout juste, sans marge de manœuvre.", warning: true };
-  const location = slug === "rangement" ? "à répartir entre les boîtes" : "devant le clavier";
+  const location = slug === "bureau" ? "devant le clavier"
+    : measures.length === 3 ? "à côté de la boîte" : "à répartir entre les boîtes";
   return { text: `Il reste ${amount} cm ${location}.`, warning: false };
 }
 
@@ -62,7 +66,9 @@ function Measurements({ slug }: { slug: GuideSlug }) {
   const { title, fields } = calculators[slug];
   const defaults = () => fields.map(field => field.initial);
   const [values, setValues] = useState(defaults);
-  const parsed = values.map((value, i) => parseMeasure(value, fields[i]));
+  const [boxCount, setBoxCount] = useState(3);
+  const visibleFields = slug === "rangement" ? fields.slice(0, 2 + boxCount) : fields;
+  const parsed = visibleFields.map((field, i) => parseMeasure(values[i], field));
   const invalid = parsed.indexOf(null);
   const result = invalid < 0
     ? resultFor(slug, parsed as number[])
@@ -79,8 +85,23 @@ function Measurements({ slug }: { slug: GuideSlug }) {
         <Calculator size={20} className="shrink-0 text-teal" aria-hidden="true" />
         {title}
       </h2>
+      <p className="mt-2 text-sm leading-5 text-muted">
+        Les valeurs préremplies sont des exemples. Remplacez-les par vos mesures et vérifiez celles du modèle choisi.
+      </p>
       <div className="mt-4 grid gap-3">
-        {fields.map((field, i) => (
+        {slug === "rangement" && (
+          <label className="grid grid-cols-[minmax(0,1fr)_38%] items-center gap-2 text-sm font-semibold">
+            Nombre de boîtes
+            <select
+              value={boxCount}
+              onChange={event => setBoxCount(Number(event.target.value))}
+              className="focus-ring min-h-11 rounded-md border border-line bg-paper px-2"
+            >
+              {[1, 2, 3].map(count => <option key={count} value={count}>{count}</option>)}
+            </select>
+          </label>
+        )}
+        {visibleFields.map((field, i) => (
           <label key={field.label} className="grid min-w-0 grid-cols-[minmax(0,1fr)_38%] items-center gap-2 text-sm font-semibold">
             <span className="[overflow-wrap:anywhere]">{field.label}</span>
             <span className="flex min-w-0 items-center gap-1 rounded-md border border-line bg-paper px-2 focus-within:ring-2 focus-within:ring-teal">
@@ -110,9 +131,17 @@ function Measurements({ slug }: { slug: GuideSlug }) {
       >
         {result.text}
       </p>
+      {slug === "rangement" && (
+        <p className="mt-2 text-sm leading-5 text-muted">
+          Ce calcul porte uniquement sur la largeur. Vérifiez aussi la hauteur et la profondeur, couvercles compris.
+        </p>
+      )}
       <button
         type="button"
-        onClick={() => setValues(defaults())}
+        onClick={() => {
+          setBoxCount(3);
+          setValues(defaults());
+        }}
         className="focus-ring mt-2 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-bold text-teal hover:underline"
       >
         <RotateCcw size={15} aria-hidden="true" />
