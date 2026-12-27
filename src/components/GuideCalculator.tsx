@@ -1,10 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, RotateCcw } from "lucide-react";
+import { Calculator, ChevronDown, RotateCcw } from "lucide-react";
+import { ProductMessageForm } from "@/components/ProductMessageForm";
+import { measurementsForMessage, parseMeasure, type Measure } from "@/lib/guide-measurements";
 
 type GuideSlug = "rangement" | "bureau" | "sorties";
-type Measure = { label: string; unit: string; initial: string; zeroAllowed?: boolean };
+type GuideCalculatorProps = {
+  slug: GuideSlug;
+  product?: { id: string; slug: string; name: string; price: number; availabilityOnRequest: true };
+};
+
+const questions: Record<GuideSlug, string> = {
+  rangement: "Quelles sont les dimensions extérieures de chaque bocal, couvercle compris ?",
+  bureau: "Quelle profondeur le support déplié occupe-t-il selon son inclinaison ?",
+  sorties: "Quels sont le poids à vide, la capacité et le diamètre maximal de la gourde ?",
+};
 
 const calculators: Record<GuideSlug, { title: string; fields: Measure[] }> = {
   rangement: {
@@ -38,13 +49,6 @@ const calculators: Record<GuideSlug, { title: string; fields: Measure[] }> = {
 
 const numberFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 5 });
 
-function parseMeasure(raw: string, field: Measure) {
-  const value = raw.trim().replace(",", ".");
-  if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(value)) return null;
-  const n = Number(value);
-  return Number.isFinite(n) && (n > 0 || field.zeroAllowed) ? n : null;
-}
-
 function resultFor(slug: GuideSlug, measures: number[]) {
   if (slug === "sorties") {
     const [bag, bottle, water] = measures;
@@ -62,7 +66,7 @@ function resultFor(slug: GuideSlug, measures: number[]) {
   return { text: `Il reste ${amount} cm ${location}.`, warning: false };
 }
 
-function Measurements({ slug }: { slug: GuideSlug }) {
+function Measurements({ slug, product }: GuideCalculatorProps) {
   const { title, fields } = calculators[slug];
   const defaults = () => fields.map(field => field.initial);
   const [values, setValues] = useState(defaults);
@@ -79,7 +83,7 @@ function Measurements({ slug }: { slug: GuideSlug }) {
         warning: true,
       };
 
-  return (
+  const calculator = (
     <section className="min-w-0 rounded-lg border border-line bg-[#fff9e9] p-4 sm:p-5">
       <h2 className="flex items-center gap-2 text-lg font-black leading-tight">
         <Calculator size={20} className="shrink-0 text-teal" aria-hidden="true" />
@@ -149,8 +153,29 @@ function Measurements({ slug }: { slug: GuideSlug }) {
       </button>
     </section>
   );
+
+  if (!product) return calculator;
+  return (
+    <>
+      {calculator}
+      <details className="group mt-3 min-w-0 rounded-lg border border-line bg-paper">
+        <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-lg p-4 hover:bg-[#eef8f6]">
+          <span>
+            <span className="block font-bold text-teal">Demander le prix livré</span>
+            <span className="mt-1 block text-sm text-muted">{product.name}</span>
+          </span>
+          <ChevronDown size={20} aria-hidden="true" className="shrink-0 text-teal group-open:rotate-180" />
+        </summary>
+        <ProductMessageForm
+          key={product.id}
+          product={product}
+          guide={{ question: questions[slug], measurements: measurementsForMessage(visibleFields, parsed) }}
+        />
+      </details>
+    </>
+  );
 }
 
-export function GuideCalculator({ slug }: { slug: GuideSlug }) {
-  return <Measurements key={slug} slug={slug} />;
+export function GuideCalculator({ slug, product }: GuideCalculatorProps) {
+  return <Measurements key={slug} slug={slug} product={product} />;
 }

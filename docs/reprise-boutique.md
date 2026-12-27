@@ -72,6 +72,14 @@ Le parcours externe reste désactivé tant que le compte éditeur et le partenar
 - Les demandes suivent le circuit habituel de la boîte professionnelle. Les messages avec code postal ne passent pas par la préparation automatique de brouillon. Une panne de messagerie ne doit pas provoquer de deuxième envoi du même formulaire. L’adresse de secours reste disponible.
 - Pour chaque modification, tester une demande valide et un doublon, une référence inconnue et une destination hors zone, puis contrôler la boîte destinataire, la référence et le champ de réponse en environnement isolé. Le scénario de `scripts/shop-flow.test.mjs` utilise une base PostgreSQL locale neuve et intercepte les envois.
 
+## Rechercher un article et demander son prix
+
+La boutique distingue les articles du catalogue, les références sur devis et les guides. Les recherches portent uniquement sur les informations publiques. Les trois devis restent hors du panier et du tri par prix. Pour ajouter une référence sur devis, renseigner son rayon dans `quoteCategories` et compléter les tests de recherche. Vérifier une recherche par référence, une recherche en plusieurs mots et une recherche sans résultat, sur mobile comme sur ordinateur.
+
+Les guides proposent une demande pour le produit lié seulement s’il est public, sur demande, sans vente directe ni offre affiliée. Le visiteur choisit de joindre ou non ses mesures. Seules les saisies valides, visibles et différentes des exemples sont proposées pour relecture. Le résultat du calcul ne fait pas partie du message. Les mesures ne passent ni dans l’URL ni dans un service tiers de calcul. Après une modification, contrôler la case, la prévisualisation et la réinitialisation avant l’envoi.
+
+Les liens d’aide au paiement ciblent `/faq#paiement`. Seul le parcours d’achat d’un panier valide doit conduire au règlement. Pour une offre affiliée, utiliser exclusivement le lien officiel validé et expliquer que le paiement a lieu chez le marchand.
+
 ## Plan de travail proposé à ATLAS
 
 Répartir le travail sur une seule référence pilote. Les rôles ci-dessous décrivent des missions à attribuer par ATLAS. Ce document ne lance aucun agent. Conserver un relevé privé daté, une seule personne responsable de chaque prise de contact et un seul déploiement à la fois.

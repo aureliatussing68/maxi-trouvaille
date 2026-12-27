@@ -19,17 +19,21 @@ export const dynamic = "force-dynamic";
 
 export default async function PaymentPage() {
   const products = await getPublicProducts();
+  const hasDirectSales = products.some((product) => product.isPurchasable);
 
   return (
     <>
       <PageHeader
         eyebrow="Paiement"
-        title="Finalisez votre commande"
-        description="Vérifiez vos articles et choisissez votre livraison. Le montant total s’affiche avant le paiement."
+        title={hasDirectSales ? "Vérifiez votre commande" : "Comment acheter un article ?"}
+        description={hasDirectSales
+          ? "Vérifiez vos articles et choisissez votre livraison. Le montant total s’affiche avant le paiement."
+          : "Aucun article n’est actuellement proposé en achat direct sur Maxi Trouvaille. Pour les articles sur demande, utilisez le formulaire de la fiche pour obtenir le prix livré."}
+        compact
       />
       <CheckoutView products={products} />
       <section className="container-page border-t border-line py-10">
-        <div className="grid gap-3 md:grid-cols-3">
+        {hasDirectSales && <div className="grid gap-3 md:grid-cols-3">
           <div className="rounded-lg border border-line bg-paper p-4 shadow-sm">
             <CreditCard className="text-teal" size={22} aria-hidden="true" />
             <h2 className="mt-3 text-base font-black">Carte bancaire sécurisée</h2>
@@ -54,8 +58,8 @@ export default async function PaymentPage() {
               écoute.
             </p>
           </div>
-        </div>
-        <CustomerSupportQuickLinks className="mt-10" />
+        </div>}
+        <CustomerSupportQuickLinks className={hasDirectSales ? "mt-10" : undefined} />
       </section>
     </>
   );

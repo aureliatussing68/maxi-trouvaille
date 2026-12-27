@@ -8,7 +8,6 @@ import {
   Truck,
   type LucideIcon,
 } from "lucide-react";
-import { SERVICE_PROMISE } from "@/lib/copy";
 
 type SupportLink = {
   href: string;
@@ -27,23 +26,23 @@ const supportLinks: SupportLink[] = [
     icon: Truck,
   },
   {
-    href: "/paiement",
-    title: "Paiement sécurisé",
-    text: "Carte bancaire : simple, rapide et sans création de compte.",
-    action: "Voir le paiement",
+    href: "/faq#paiement",
+    title: "Paiement",
+    text: "Quand faut-il payer et qui encaisse la commande ?",
+    action: "Voir les réponses",
     icon: CreditCard,
   },
   {
     href: "/livraison",
     title: "Livraison",
-    text: "Délais, transporteurs et suivi : tout savoir avant de commander.",
+    text: "Consultez les délais et les modes de livraison avant de commander.",
     action: "Voir la livraison",
     icon: Truck,
   },
   {
     href: "/retours-remboursements",
     title: "Retours",
-    text: "14 jours pour changer d'avis, avec une procédure simple et claire.",
+    text: "Comment retourner un article acheté sur Maxi Trouvaille.",
     action: "Voir les retours",
     icon: RotateCcw,
   },
@@ -57,7 +56,7 @@ const supportLinks: SupportLink[] = [
   {
     href: "/contact",
     title: "Service client",
-    text: SERVICE_PROMISE,
+    text: "Écrivez-nous au sujet d’un article ou d’une commande Maxi Trouvaille.",
     action: "Contacter",
     icon: Headphones,
   },
@@ -80,8 +79,7 @@ export function CustomerSupportQuickLinks({ className }: { className?: string })
           Tout ce qu&apos;il faut savoir, au même endroit.
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
-          Paiement, livraison, suivi colis, retours : retrouvez toutes les
-          informations utiles et contactez le service client en un clic.
+          Consultez nos réponses sur les achats Maxi Trouvaille ou écrivez au service client.
         </p>
       </div>
 
@@ -98,7 +96,7 @@ export function CustomerSupportQuickLinks({ className }: { className?: string })
             <Link
               key={link.href}
               href={link.href}
-              className="focus-ring group flex h-full flex-col rounded-lg border border-line bg-white p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#d5c8b7] hover:shadow-md sm:p-4"
+              className="focus-ring group flex h-full min-w-0 flex-col rounded-lg border border-line bg-white p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#d5c8b7] hover:shadow-md sm:p-4"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-md bg-[#eef8f6] text-teal sm:h-10 sm:w-10">
                 <Icon size={18} aria-hidden="true" />

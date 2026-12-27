@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, type Ref, useRef, useState } from "react";
 import { Loader2, MessageCircle, Send } from "lucide-react";
 import { shippingZoneError } from "@/lib/shipping";
 import { formatPrice } from "@/lib/format";
@@ -14,18 +14,50 @@ type ProductMessageFormProps = {
     price: number | null;
     availabilityOnRequest?: boolean;
   };
+  guide?: { question: string; measurements: string };
 };
 
-export function ProductMessageForm({ product }: ProductMessageFormProps) {
+function OptionalMeasurements({ text, inputRef }: { text: string; inputRef: Ref<HTMLTextAreaElement> }) {
+  const [include, setInclude] = useState(false);
+  return (
+    <div className="grid min-w-0 gap-1">
+      {text ? (
+        <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
+          <input type="checkbox" checked={include} onChange={event => setInclude(event.target.checked)}
+            className="focus-ring size-5 shrink-0 accent-teal" />
+          Joindre mes mesures (facultatif)
+        </label>
+      ) : null}
+      {include && (
+        <label className="grid min-w-0 gap-2 text-sm font-bold">
+          Mesures à relire ou à corriger
+          <textarea ref={inputRef} defaultValue={text} maxLength={500}
+            rows={Math.min(8, text.split("\n").length * 2)}
+            className="focus-ring min-w-0 rounded-md border border-line px-3 py-3 text-base font-normal" />
+        </label>
+      )}
+      <p className="text-sm leading-5 text-muted">
+        {include ? "Ces lignes seront ajoutées au message. Si vous modifiez le calcul, cochez à nouveau la case."
+          : text ? "Seules les valeurs différentes des exemples vous seront proposées pour relecture."
+          : "Les mesures sont facultatives. Modifiez les exemples du calculateur pour pouvoir joindre vos valeurs."}
+      </p>
+    </div>
+  );
+}
+
+export function ProductMessageForm({ product, guide }: ProductMessageFormProps) {
   const onRequest = product.availabilityOnRequest === true;
   const quote = product.price === null;
-  const defaultMessage = onRequest
-    ? "Bonjour, pouvez-vous me confirmer la disponibilité, le prix livraison comprise et le délai estimé ? Merci."
-    : "Bonjour, ce produit est-il toujours disponible ?";
+  const defaultMessage = guide
+    ? `Bonjour, pouvez-vous confirmer la disponibilité, le prix livré et le délai estimé ? ${guide.question} Merci.`
+    : onRequest
+      ? "Bonjour, pouvez-vous me confirmer la disponibilité, le prix livraison comprise et le délai estimé ? Merci."
+      : "Bonjour, ce produit est-il toujours disponible ?";
   const [postalCode, setPostalCode] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [message, setMessage] = useState(defaultMessage);
+  const measurementsRef = useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error" | "direct">(
     "idle",
   );
@@ -42,6 +74,13 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
         return;
       }
     }
+    const measurements = measurementsRef.current?.value.trim();
+    const body = measurements ? `${message.trim()}\n\n${measurements}` : message;
+    if (measurements && body.length > 1950) {
+      setStatus("error");
+      setFeedback("Limitez le message et les mesures à 1 950 caractères au total.");
+      return;
+    }
     setStatus("sending");
     setFeedback("");
 
@@ -54,7 +93,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
         body: JSON.stringify({
           customerName,
           customerEmail,
-          message,
+          message: body,
           productId: product.id,
           postalCode: postalCode.trim() || undefined,
         }),
@@ -97,9 +136,9 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
       id="message-produit"
       tabIndex={-1}
       aria-labelledby="titre-message-produit"
-      className="container-page scroll-mt-20 pb-12"
+      className={guide ? "scroll-mt-20 border-t border-line" : "container-page scroll-mt-20 pb-12"}
     >
-      <div className="rounded-lg border border-line bg-paper p-4 shadow-sm sm:p-6">
+      <div className={guide ? "p-4" : "rounded-lg border border-line bg-paper p-4 shadow-sm sm:p-6"}>
         <div className="flex items-start gap-3">
           <MessageCircle className="mt-1 shrink-0 text-teal" size={24} aria-hidden="true" />
           <div className="min-w-0 [overflow-wrap:anywhere]">
@@ -126,7 +165,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
             className="grid min-w-0 gap-4"
             disabled={status === "sending" || status === "direct"}
           >
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className={guide ? "grid min-w-0 gap-4" : "grid min-w-0 gap-4 sm:grid-cols-2"}>
               <label className="grid gap-2 text-sm font-bold">
                 Nom
                 <input
@@ -181,11 +220,14 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
                 onChange={(event) => setMessage(event.target.value)}
                 required
                 maxLength={onRequest ? 1950 : 2000}
-                rows={4}
+                rows={guide ? 6 : 4}
                 className="focus-ring min-w-0 rounded-md border border-line px-3 py-3 text-base font-normal"
               />
             </label>
 
+            {guide && (
+              <OptionalMeasurements key={guide.measurements} text={guide.measurements} inputRef={measurementsRef} />
+            )}
             <p className="text-sm leading-5 text-muted">
               Pour vous répondre, Maxi Trouvaille enregistre votre demande et transmet
               le produit, votre message, {onRequest ? "le code postal si renseigné et " : "et "}votre adresse e-mail à sa boîte de service

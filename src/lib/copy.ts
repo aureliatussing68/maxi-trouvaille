@@ -9,4 +9,4 @@
  * phrase, un seul endroit ou la changer.
  */
 export const SERVICE_PROMISE =
-  "Une question ? Le service client répond depuis le site, sans intermédiaire.";
+  "Une question sur un article ? Notre service client vous répond par e-mail.";

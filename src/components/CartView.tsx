@@ -37,12 +37,22 @@ export function CartView({ products }: { products: Product[] }) {
 
   if (!payable.length && !blocked.length) {
     return (
-      <div className="container-page py-12">
-        <div className="rounded-lg border border-line bg-paper p-8 text-center shadow-sm">
+      <div className="container-page py-6 sm:py-12">
+        <div className="rounded-lg border border-line bg-paper p-4 text-center shadow-sm sm:p-8">
           <ShoppingBag className="mx-auto mb-4 text-teal" size={42} aria-hidden="true" />
           <h2 className="text-2xl font-black">Votre panier est vide</h2>
-          <div className="mx-auto mt-6 max-w-xs">
+          <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted">
+            Le panier regroupe les achats directs sur Maxi Trouvaille. Les demandes de
+            prix ou de disponibilité sont gratuites et vous recevez notre réponse par e-mail.
+          </p>
+          <div className="mx-auto mt-5 grid max-w-xs gap-2">
             <Link href="/boutique" className={primary}>Découvrir la boutique</Link>
+            <Link href="/guides-achat" className="focus-ring inline-flex min-h-11 items-center justify-center rounded-md border border-line text-sm font-bold text-teal">
+              Voir les guides d’achat
+            </Link>
+            <Link href="/faq#paiement" className="focus-ring inline-flex min-h-11 items-center justify-center text-sm font-bold text-teal underline">
+              Où et quand dois-je payer ?
+            </Link>
           </div>
         </div>
       </div>

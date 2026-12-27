@@ -32,6 +32,7 @@ const navLinks = [
   { href: "/boutique", label: "Boutique" },
   { href: "/produits-partenaires", label: "Rayons" },
   { href: "/nouveautes", label: "Nouveautés" },
+  { href: "/guides-achat", label: "Guides" },
   { href: "/suivi-colis", label: "Suivi" },
   { href: "/contact", label: "Contact" },
 ];
@@ -39,7 +40,7 @@ const navLinks = [
 const mobileSupportLinks = [
   { href: "/livraison", label: "Livraison" },
   { href: "/retours-remboursements", label: "Retours" },
-  { href: "/paiement", label: "Paiement" },
+  { href: "/faq#paiement", label: "Paiement" },
   { href: "/faq", label: "FAQ" },
 ];
 
@@ -90,7 +91,7 @@ export function Header() {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`focus-ring whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-semibold transition xl:px-3 ${
+                className={`focus-ring whitespace-nowrap rounded-md px-2 py-2 text-sm font-semibold transition ${
                   isActive
                     ? "bg-brand text-foreground"
                     : "text-muted hover:bg-[#f1eadf] hover:text-foreground"
@@ -103,9 +104,6 @@ export function Header() {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {/* Champ elargi : l'invite "Rechercher un produit..." etait tronquee
-              en plein mot dans 208 px, y compris a 1920 px ou il reste 800 px
-              de blanc de chaque cote. */}
           <form
             action="/boutique"
             method="get"
@@ -122,8 +120,8 @@ export function Header() {
               <input
                 type="search"
                 name="q"
-                placeholder="Rechercher un produit..."
-                className="h-10 w-64 rounded-md border border-line bg-white pl-9 pr-3 text-sm font-medium outline-none transition placeholder:text-muted/80 focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
+                maxLength={160} placeholder="Produit ou référence"
+                className="h-10 w-52 rounded-md border border-line bg-white pl-9 pr-3 text-sm font-medium outline-none transition placeholder:text-muted/80 focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
               />
             </label>
           </form>
@@ -153,7 +151,7 @@ export function Header() {
 
       {isOpen ? (
         <nav
-          className="border-t border-line bg-paper px-4 py-3 lg:hidden"
+          className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-line bg-paper px-4 pt-3 pb-24 lg:hidden"
           aria-label="Navigation mobile"
         >
           <div className="container-page grid gap-2 px-0">
@@ -173,7 +171,7 @@ export function Header() {
                 <input
                   type="search"
                   name="q"
-                  placeholder="Rechercher un produit..."
+                  maxLength={160} placeholder="Produit ou référence"
                   className="h-11 w-full rounded-md border border-line bg-white pl-9 pr-3 text-sm font-semibold outline-none transition focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
                 />
               </label>

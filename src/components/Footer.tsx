@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard, Lock, PackageCheck } from "lucide-react";
+import { MessageSquareText, PackageCheck } from "lucide-react";
 import { SERVICE_PROMISE } from "@/lib/copy";
 
 // « Promos » retire le 05/08/2026 : la page est vide tant que l'affichage des
@@ -12,7 +12,7 @@ const shopLinks = [
 ];
 
 const helpLinks = [
-  { href: "/paiement", label: "Paiement" },
+  { href: "/faq#paiement", label: "Paiement" },
   { href: "/livraison", label: "Livraison" },
   { href: "/suivi-colis", label: "Suivi colis" },
   { href: "/retours-remboursements", label: "Retours" },
@@ -31,13 +31,6 @@ const legalLinks = [
   },
   { href: "/politique-confidentialite", label: "Confidentialité" },
 ];
-
-/**
- * Moyens de paiement ecrits en toutes lettres plutot qu'en logos : aucune
- * image a telecharger, aucune marque a reproduire, et l'information est la —
- * la page promet "paiement securise" plus haut sans jamais dire par quoi.
- */
-const paymentMethods = ["Visa", "Mastercard", "CB", "American Express"];
 
 export function Footer() {
   return (
@@ -113,16 +106,10 @@ export function Footer() {
 
       <div className="border-t border-white/10">
         <div className="container-page flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white/70">
-            <span className="inline-flex items-center gap-2 font-semibold text-white/85">
-              <Lock size={14} aria-hidden="true" />
-              Paiement sécurisé
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <CreditCard size={14} aria-hidden="true" />
-              {paymentMethods.join(" · ")}
-            </span>
-          </div>
+          <Link href="/faq#paiement" className="focus-ring inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-white/85 hover:underline">
+            <MessageSquareText size={16} aria-hidden="true" />
+            Demandes de prix et paiement
+          </Link>
           <p className="text-xs text-white/70">{SERVICE_PROMISE}</p>
         </div>
       </div>

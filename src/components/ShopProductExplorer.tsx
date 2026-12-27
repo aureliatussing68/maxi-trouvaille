@@ -5,8 +5,9 @@ import { useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowUpDown,
-  BadgePercent,
+  BookOpen,
   Headphones,
+  MessageSquareText,
   House,
   Search,
   ShieldCheck,
@@ -15,6 +16,7 @@ import {
   Truck,
   X,
 } from "lucide-react";
+import { findGuides, findQuotes, productMatches, quoteCategories, shopTerms } from "@/lib/shop-search";
 import { ProductCard } from "@/components/ProductCard";
 import {
   getClientCategoryNameById,
@@ -28,7 +30,7 @@ import { hasReviewedOpeningPhoto } from "@/lib/home-rotation";
 import type { ProductReviewSummary } from "@/lib/product-reviews";
 import type { ProductStats } from "@/lib/product-stats";
 
-type HighlightFilter = "all" | "available" | "on-request" | "partner" | "new" | "promotion";
+type HighlightFilter = "quotes" | "all" | "available" | "on-request" | "partner" | "new" | "promotion";
 type SortKey = "recommended" | "price-asc" | "price-desc" | "name";
 
 /**
@@ -41,6 +43,7 @@ const highlightFilters: Array<{ id: HighlightFilter; label: string }> = [
   { id: "all", label: "Tout" },
   { id: "available", label: "Achat direct" },
   { id: "on-request", label: "Sur demande" },
+  { id: "quotes", label: "Prix sur devis" },
   { id: "new", label: "Nouveautés" },
   // « Promos » retire du choix visible le 05/08/2026 : l'affichage des prix
   // barres est coupe faute d'historique de prix reel, ce filtre ne renvoyait
@@ -94,18 +97,11 @@ const controlledLaunchCards = [
   },
   {
     icon: Truck,
-    value: "Suivi centralisé",
-    title: "Un seul interlocuteur",
-    text: "Paiement, suivi colis et service client : tout se gère sur Maxi Trouvaille.",
+    value: "Suivi de commande",
+    title: "Retrouvez votre colis",
+    text: "Pour un achat chez un marchand partenaire, utilisez le suivi fourni par ce marchand.",
   },
 ];
-
-function normalizeText(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-}
 
 function getProductScore(product: Product) {
   return [
@@ -125,6 +121,8 @@ function getProductScore(product: Product) {
 
 function matchesHighlight(product: Product, filter: HighlightFilter) {
   switch (filter) {
+    case "quotes":
+      return false;
     case "available":
       return isClientProductPurchasable(product);
     case "on-request":
@@ -187,7 +185,7 @@ export function ShopProductExplorer({
 
   const filters = useMemo(
     () => highlightFilters.filter((filter) =>
-      filter.id === "all" || products.some((product) => matchesHighlight(product, filter.id)),
+      findQuotes([], "all", filter.id).length > 0 || products.some((product) => matchesHighlight(product, filter.id)),
     ),
     [products],
   );
@@ -202,35 +200,59 @@ export function ShopProductExplorer({
       }
     });
 
+    for (const id of Object.values(quoteCategories)) {
+      const label = getClientCategoryNameById(id);
+      if (label) categoryMap.set(id, label);
+    }
+
     return [...categoryMap.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, "fr"));
   }, [products]);
 
+  const terms = useMemo(() => shopTerms(query), [query]);
   const visibleProducts = useMemo(() => {
-    const cleanQuery = normalizeText(query.trim());
-
-    const filteredProducts = products.filter((product) => {
-      const categoryName = getClientCategoryNameById(product.categoryId);
-      const searchable = normalizeText(
-        [
-          product.name,
-          product.shortDescription,
-          product.description,
-          categoryName ?? "",
-          product.features.join(" "),
-        ].join(" "),
-      );
-
-      return (
-        (categoryId === "all" || product.categoryId === categoryId) &&
-        matchesHighlight(product, highlight) &&
-        (!cleanQuery || searchable.includes(cleanQuery))
-      );
-    });
-
-    return sortProducts(filteredProducts, sortKey);
-  }, [categoryId, highlight, products, query, sortKey]);
+    const filtered = products.filter(product =>
+      (categoryId === "all" || product.categoryId === categoryId) &&
+      matchesHighlight(product, highlight) && productMatches(product, terms),
+    );
+    return sortProducts(filtered, sortKey);
+  }, [categoryId, highlight, products, terms, sortKey]);
+  const quotes = findQuotes(terms, categoryId, highlight);
+  const guides = categoryId === "all" && highlight === "all" ? findGuides(terms) : [];
+  const count = visibleProducts.length + quotes.length;
+  const summary = [
+    visibleProducts.length > 0 && `${visibleProducts.length} article${visibleProducts.length > 1 ? "s" : ""}`,
+    quotes.length > 0 && `${quotes.length} sur devis`,
+    guides.length > 0 && `${guides.length} guide${guides.length > 1 ? "s" : ""}`,
+  ].filter(Boolean).join(" · ") || "Aucun résultat";
+  const quotesFirst = terms.length > 0 || categoryId !== "all" || highlight !== "all";
+  const quoteResults = quotes.length > 0 && (
+    <section aria-labelledby="titre-devis" className="min-w-0">
+      <h2 id="titre-devis" className="flex items-center gap-2 text-lg font-bold">
+        <MessageSquareText className="text-teal" size={20} aria-hidden="true" />
+        Prix sur devis
+      </h2>
+      <p className="mt-1 text-sm leading-6 text-muted">
+        Vérifiez le prix livré et le délai avec votre code postal. Sans commande ni paiement.
+      </p>
+      <ul className="mt-3 grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+        {quotes.map(item => (
+          <li key={item.slug} className="min-w-0">
+            <Link href={`/demande-prix/${item.slug}`}
+              className="focus-ring group flex h-full flex-col items-start rounded-lg border border-[#c2e6df] bg-[#eef8f6] p-4 hover:border-teal">
+              <span className="text-xs font-bold tracking-wide text-teal">{item.reference}</span>
+              <span className="mt-1 text-lg font-bold">{item.name}</span>
+              <span className="mb-3 text-sm text-muted">{item.detail}</span>
+              <span className="mt-auto inline-flex items-center gap-2 text-sm font-bold text-teal group-hover:underline">
+                Demander le prix livré <ArrowRight size={16} aria-hidden="true" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 
   const activeFilterCount =
     (query.trim() ? 1 : 0) +
@@ -245,17 +267,20 @@ export function ShopProductExplorer({
     setSortKey("recommended");
   }
 
-  if (products.length === 0) {
+  if (products.length === 0 && Object.keys(quoteCategories).length === 0) {
     return <NoPublicProductsShowcase candidateCount={candidateCount} />;
   }
 
   return (
-    <div className="grid gap-5">
-      {/* Sur telephone, les filtres sont replies derriere un bouton : deplies,
-          ils occupaient tout le premier ecran et le client arrivait dans une
-          boutique sans voir un seul produit. Sur ordinateur ils restent
-          visibles, il y a la place. */}
-      <div className="flex items-center justify-between gap-3 lg:hidden">
+    <div className="grid min-w-0 grid-cols-1 gap-5">
+      <div className="flex min-w-0 items-center gap-2 lg:hidden">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Rechercher dans la boutique</span>
+          <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-3.5 left-3 text-muted" />
+          <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+            maxLength={160} placeholder="Produit ou référence"
+            className="focus-ring min-h-11 w-full rounded-md border border-line bg-paper pr-2 pl-9 text-base" />
+        </label>
         <button
           type="button"
           onClick={() => setIsFilterPanelOpen((open) => !open)}
@@ -271,10 +296,14 @@ export function ShopProductExplorer({
             </span>
           ) : null}
         </button>
-        <span role="status" className="text-sm font-semibold text-muted">
-          {visibleProducts.length} produit
-          {visibleProducts.length > 1 ? "s" : ""}
-        </span>
+      </div>
+      <div className="-mt-2 flex items-center justify-between gap-2 lg:hidden">
+        <span role="status" className="text-sm font-semibold text-muted">{summary}</span>
+        {activeFilterCount > 0 && (
+          <button type="button" onClick={resetFilters} className="focus-ring min-h-10 text-sm font-bold text-teal underline">
+            Tout effacer
+          </button>
+        )}
       </div>
 
       <div
@@ -284,7 +313,7 @@ export function ShopProductExplorer({
         } rounded-lg border border-line bg-paper p-4 shadow-sm lg:block`}
       >
         <div className="grid gap-4 lg:grid-cols-[minmax(240px,1fr)_220px_220px] lg:items-end">
-          <label className="grid gap-2">
+          <label className="hidden gap-2 lg:grid">
             <span className="flex items-center gap-2 text-sm font-bold text-foreground">
               <Search size={16} aria-hidden="true" />
               Recherche
@@ -292,8 +321,9 @@ export function ShopProductExplorer({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Produit, rayon, usage..."
-              className="min-h-11 rounded-md border border-line bg-white px-3 text-sm font-medium outline-none transition focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
+              type="search" maxLength={160}
+              placeholder="Produit, référence, usage…"
+              className="min-h-11 min-w-0 rounded-md border border-line bg-white px-3 text-sm font-medium outline-none transition focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
             />
           </label>
 
@@ -305,7 +335,7 @@ export function ShopProductExplorer({
             <select
               value={categoryId}
               onChange={(event) => setCategoryId(event.target.value)}
-              className="min-h-11 rounded-md border border-line bg-white px-3 text-sm font-medium outline-none transition focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
+              className="min-h-11 min-w-0 rounded-md border border-line bg-white px-3 text-sm font-medium outline-none transition focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
             >
               <option value="all">Tous les rayons</option>
               {categoryOptions.map((category) => (
@@ -324,7 +354,7 @@ export function ShopProductExplorer({
             <select
               value={sortKey}
               onChange={(event) => setSortKey(event.target.value as SortKey)}
-              className="min-h-11 rounded-md border border-line bg-white px-3 text-sm font-medium outline-none transition focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
+              className="min-h-11 min-w-0 rounded-md border border-line bg-white px-3 text-sm font-medium outline-none transition focus:border-teal focus:ring-2 focus:ring-[#bfe7df]"
             >
               <option value="recommended">Recommandés</option>
               <option value="price-asc">Prix croissant</option>
@@ -362,8 +392,7 @@ export function ShopProductExplorer({
 
           <div className="flex items-center gap-3">
             <span role="status" className="hidden text-sm font-bold text-muted lg:inline">
-              {visibleProducts.length} produit
-              {visibleProducts.length > 1 ? "s" : ""}
+              {summary}
             </span>
             {activeFilterCount > 0 ? (
               <button
@@ -379,9 +408,22 @@ export function ShopProductExplorer({
         </div>
       </div>
 
+      {guides.length > 0 && (
+        <nav aria-label="Guides associés à la recherche" className="grid gap-2">
+          {guides.map(guide => (
+            <Link key={guide.slug} href={`/guides-achat/${guide.slug}`}
+              className="focus-ring flex min-h-12 items-center gap-3 rounded-lg border border-line bg-[#fff9e9] px-4 py-3 text-sm font-bold hover:underline">
+              <BookOpen size={18} className="shrink-0 text-teal" aria-hidden="true" />
+              <span><span className="text-teal">Guide · </span>{guide.title}</span>
+              <ArrowRight size={16} className="ml-auto shrink-0" aria-hidden="true" />
+            </Link>
+          ))}
+        </nav>
+      )}
+      {quotesFirst && quoteResults}
       {/* Deux colonnes sur telephone, comme les rayons : le client passe d'un
           produit par ecran a quatre, il peut enfin balayer l'offre. */}
-      {visibleProducts.length > 0 ? (
+      {visibleProducts.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
           {visibleProducts.map((product, index) => (
             <ProductCard
@@ -394,7 +436,9 @@ export function ShopProductExplorer({
             />
           ))}
         </div>
-      ) : (
+      )}
+      {!quotesFirst && quoteResults}
+      {!count && !guides.length && (
         <section className="grid gap-6 border-y border-line bg-[#faf7f0] py-8">
           <div className="mx-auto max-w-3xl px-4 text-center">
             <p className="inline-flex items-center gap-2 rounded-md bg-[#eef8f6] px-3 py-2 text-sm font-bold text-teal">
@@ -450,11 +494,11 @@ export function ShopProductExplorer({
 
           <div className="grid gap-3 px-4 md:grid-cols-3">
             <Link
-              href="/paiement"
+              href="/guides-achat"
               className="focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-bold text-white hover:bg-[#2b2b2b]"
             >
-              <BadgePercent size={17} aria-hidden="true" />
-              Paiement Maxi Trouvaille
+              <BookOpen size={17} aria-hidden="true" />
+              Guides d’achat
             </Link>
             <Link
               href="/suivi-colis"
@@ -570,11 +614,11 @@ function NoPublicProductsShowcase({
 
       <div className="grid gap-3 px-4 md:grid-cols-3">
         <Link
-          href="/paiement"
+          href="/guides-achat"
           className="focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-bold text-white hover:bg-[#2b2b2b]"
         >
-          <BadgePercent size={17} aria-hidden="true" />
-          Paiement Maxi Trouvaille
+          <BookOpen size={17} aria-hidden="true" />
+          Guides d’achat
         </Link>
         <Link
           href="/suivi-colis"

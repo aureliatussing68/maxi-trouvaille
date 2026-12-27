@@ -62,7 +62,16 @@ export default async function Guide({ params }: Props) {
           </section>
         </div>
         <aside className="min-w-0">
-          <GuideCalculator slug={guide.slug} />
+          <GuideCalculator
+            slug={guide.slug}
+            product={product?.availabilityOnRequest && !product.isPurchasable ? {
+              id: product.id,
+              slug: product.slug,
+              name: getDisplayProductName(product),
+              price: product.price,
+              availabilityOnRequest: true,
+            } : undefined}
+          />
           <h2 className="mb-3 mt-6 text-lg font-bold">Avant l’achat</h2>
           <ul className="grid gap-2 text-sm leading-6">
             {guide.checklist.map((line) => <li className="flex items-center gap-2" key={line}>
