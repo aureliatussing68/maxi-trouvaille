@@ -13,7 +13,7 @@ type RouteContext = {
 };
 
 export async function PATCH(request: Request, context: RouteContext) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 
@@ -45,8 +45,17 @@ export async function PATCH(request: Request, context: RouteContext) {
     followUpMessagePreparedAt: payload.prepareFollowUp
       ? new Date().toISOString()
       : undefined,
+  }).catch((error: unknown) => {
+    if (error instanceof Error && error.message === "invalid_order_transition") {
+      return NextResponse.json(
+        { error: "Vérifiez le paiement et le numéro de suivi avant de confirmer l’expédition." },
+        { status: 409 },
+      );
+    }
+    return NextResponse.json({ error: "Mise à jour indisponible." }, { status: 503 });
   });
 
+  if (order instanceof NextResponse) return order;
   if (!order) {
     return NextResponse.json(
       { error: "Commande introuvable." },

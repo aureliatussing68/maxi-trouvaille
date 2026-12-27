@@ -9,16 +9,26 @@ import {
   useMemo,
   useState,
 } from "react";
+import { isClientProductPurchasable, type Product } from "@/lib/catalog-client";
 import { clampQuantity } from "@/lib/format";
 
 const CART_STORAGE_KEY = "maxi-trouvaille-cart-v1";
+
+export const MAX_CART_UNITS = 50;
 
 export type CartLine = {
   productId: string;
   quantity: number;
 };
 
+type Availability = {
+  stocks: Map<string, number>;
+  onRequestIds: Set<string>;
+};
+
 type CartContextValue = {
+  isHydrated: boolean;
+  availability: Availability | null;
   items: CartLine[];
   totalQuantity: number;
   addItem: (productId: string, quantity?: number) => void;
@@ -34,6 +44,7 @@ type EligibleCartItem = {
 
 type EligibleCartResponse = {
   items?: EligibleCartItem[];
+  onRequestIds?: string[];
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -72,38 +83,77 @@ function sanitizeCart(input: unknown): CartLine[] {
   }));
 }
 
-function reconcileCartItems(
-  currentItems: CartLine[],
-  eligibleItems: EligibleCartItem[],
+export type PayableLine = CartLine & {
+  product: Product;
+  stock: number;
+  lineTotal: number;
+};
+
+type BlockedLine = CartLine & {
+  product?: Product;
+  reason: "on-request" | "unavailable" | "quantity" | "removed";
+};
+
+// Ne pas écarter une ligne devenue non payable. Sinon le montant affiché
+// pourrait correspondre à un sous-ensemble du panier envoyé au paiement.
+function describeCart(
+  items: CartLine[],
+  products: Product[],
+  availability: Availability | null,
 ) {
-  const eligibilityById = new Map(
-    eligibleItems
-      .filter((item) => typeof item.stock === "number" && item.stock > 0)
-      .map((item) => [item.id, item.stock]),
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const payable: PayableLine[] = [];
+  const blocked: BlockedLine[] = [];
+
+  for (const item of items) {
+    const product = byId.get(item.productId);
+    if (!product?.isPublic) {
+      blocked.push({ ...item, reason: "removed" });
+      continue;
+    }
+    const stock = availability
+      ? Math.min(product.stock, availability.stocks.get(product.id) ?? 0)
+      : product.stock;
+    if (
+      product.availabilityOnRequest ||
+      availability?.onRequestIds.has(product.id)
+    ) {
+      blocked.push({ ...item, product, reason: "on-request" });
+    } else if (
+      !isClientProductPurchasable(product) ||
+      !Number.isSafeInteger(stock) ||
+      stock < 1
+    ) {
+      blocked.push({ ...item, product, reason: "unavailable" });
+    } else if (item.quantity > stock) {
+      blocked.push({ ...item, product, reason: "quantity" });
+    } else {
+      payable.push({
+        ...item,
+        product,
+        stock,
+        lineTotal: product.price * item.quantity,
+      });
+    }
+  }
+
+  const overLimit = items.reduce((count, item) => count + item.quantity, 0) > MAX_CART_UNITS;
+  return { payable, blocked, overLimit };
+}
+
+export function useCartDetails(products: Product[]) {
+  const { items, availability, isHydrated } = useCart();
+  const details = useMemo(
+    () => describeCart(items, products, availability),
+    [items, products, availability],
   );
-  let changed = false;
-
-  const nextItems = currentItems.flatMap((item) => {
-    const eligibleStock = eligibilityById.get(item.productId);
-    if (!eligibleStock) {
-      changed = true;
-      return [];
-    }
-
-    const quantity = clampQuantity(item.quantity, eligibleStock);
-    if (quantity !== item.quantity) {
-      changed = true;
-    }
-
-    return [{ productId: item.productId, quantity }];
-  });
-
-  return changed ? nextItems : currentItems;
+  return { ...details, isHydrated };
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartLine[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [availability, setAvailability] = useState<Availability | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -124,7 +174,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isHydrated) {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+      try {
+        window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+      } catch {
+        // Le panier reste utilisable en mémoire si le stockage est bloqué.
+      }
     }
   }, [isHydrated, items]);
 
@@ -152,9 +206,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        setItems((currentItems) =>
-          reconcileCartItems(currentItems, payload.items ?? []),
-        );
+        setAvailability({
+          stocks: new Map(payload.items.map(({ id, stock }) => [id, stock])),
+          onRequestIds: new Set(payload.onRequestIds ?? []),
+        });
       } catch {
         // The checkout API remains the final guard if this read-only sync fails.
       }
@@ -222,6 +277,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       items,
+      isHydrated,
+      availability,
       totalQuantity,
       addItem,
       updateQuantity,
@@ -230,6 +287,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }),
     [
       items,
+      isHydrated,
+      availability,
       totalQuantity,
       addItem,
       updateQuantity,

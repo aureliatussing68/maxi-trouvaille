@@ -1,8 +1,7 @@
-import { promises as fs } from "fs";
-import path from "path";
+import { randomUUID } from "node:crypto";
+import { approvedUnits } from "@/lib/sale-policy";
 import postgres from "postgres";
 import { isDropshippingProduct, type Product } from "@/lib/catalog";
-import { decrementQuickProductStock } from "@/lib/catalog-server";
 import type { ShippingValidationResult } from "@/lib/shipping";
 import {
   dropshippingStatusLabels,
@@ -11,43 +10,27 @@ import {
   type DropshippingOrderStatus,
 } from "@/lib/dropshipping-shared";
 
-const localOrdersPath = path.join(
-  process.cwd(),
-  "data",
-  "dropshipping-orders.json",
-);
-const temporaryOrdersPath = path.join(
-  "/tmp",
-  "maxi-trouvaille-dropshipping-orders.json",
-);
-
 let sqlClient: ReturnType<typeof postgres> | null = null;
 let schemaReady: Promise<void> | null = null;
 
 function getDatabaseUrl() {
   return (
-    process.env.DROPSHIPPING_ORDERS_DATABASE_URL ??
-    process.env.POSTGRES_URL ??
-    process.env.DATABASE_URL ??
+    process.env.DROPSHIPPING_ORDERS_DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.DATABASE_URL ||
     ""
   );
-}
-
-function getOrdersPath() {
-  return process.env.VERCEL === "1" && !getDatabaseUrl()
-    ? temporaryOrdersPath
-    : localOrdersPath;
 }
 
 function getSqlClient() {
   const databaseUrl = getDatabaseUrl();
 
   if (!databaseUrl) {
-    return null;
+    throw new Error("orders_database_required");
   }
 
   sqlClient ??= postgres(databaseUrl, {
-    max: 1,
+    max: 4,
     idle_timeout: 20,
     connect_timeout: 10,
     prepare: false,
@@ -56,25 +39,36 @@ function getSqlClient() {
   return sqlClient;
 }
 
-async function ensureOrdersSchema() {
+async function ordersDb() {
   const sql = getSqlClient();
-  if (!sql) {
-    return;
-  }
-
-  schemaReady ??= (async () => {
-    await sql`
+  schemaReady ??= sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext('maxi_schema_v2'))`;
+    await tx`
       CREATE TABLE IF NOT EXISTS dropshipping_orders (
-        id text PRIMARY KEY,
-        stripe_session_id text NOT NULL DEFAULT '',
-        data jsonb NOT NULL,
-        created_at timestamptz NOT NULL DEFAULT now(),
+        id text PRIMARY KEY, stripe_session_id text NOT NULL DEFAULT '',
+        data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NOT NULL DEFAULT now()
       )
     `;
-  })();
-
+    await tx`CREATE INDEX IF NOT EXISTS maxi_sessions ON dropshipping_orders(stripe_session_id)`;
+    await tx`CREATE TABLE IF NOT EXISTS maxi_order_units (
+      session_id text NOT NULL, product_id text NOT NULL, live boolean NOT NULL,
+      quantity integer NOT NULL CHECK (quantity > 0),
+      state text NOT NULL CHECK (state IN ('reserved','paid','released')),
+      PRIMARY KEY (session_id, product_id)
+    )`;
+    await tx`CREATE TABLE IF NOT EXISTS maxi_order_effects (
+      session_id text NOT NULL, kind text NOT NULL,
+      state text NOT NULL DEFAULT 'pending',
+      started_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (session_id, kind)
+    )`;
+  }).catch((error) => {
+    schemaReady = null;
+    throw error;
+  });
   await schemaReady;
+  return sql;
 }
 
 type PaidShippingValidation = Extract<ShippingValidationResult, { ok: true }>;
@@ -85,86 +79,36 @@ type CartLine = {
 };
 
 export async function readDropshippingOrders(): Promise<DropshippingOrder[]> {
-  const sql = getSqlClient();
-
-  if (sql) {
-    await ensureOrdersSchema();
-    const rows = await sql`
-      SELECT data FROM dropshipping_orders ORDER BY created_at DESC
-    `;
-    return rows.map((row) => row.data as DropshippingOrder);
-  }
-
-  try {
-    const content = await fs.readFile(getOrdersPath(), "utf8");
-    const parsed = JSON.parse(content) as unknown;
-    return Array.isArray(parsed) ? (parsed as DropshippingOrder[]) : [];
-  } catch {
-    return [];
-  }
+  const sql = await ordersDb();
+  const rows = await sql`SELECT data FROM dropshipping_orders ORDER BY created_at DESC`;
+  return rows.map((row) => row.data as DropshippingOrder);
 }
 
-export async function writeDropshippingOrders(orders: DropshippingOrder[]) {
-  const sql = getSqlClient();
+export async function findPaidOrderBySession(sessionId: string): Promise<DropshippingOrder | null> {
+  const sql = await ordersDb();
+  const rows = await sql`SELECT data FROM dropshipping_orders WHERE stripe_session_id = ${sessionId} LIMIT 2`;
+  if (rows.length !== 1 || rows[0].data.paymentStatus !== "paid") return null;
+  return rows[0].data as DropshippingOrder;
+}
 
-  if (sql) {
-    await ensureOrdersSchema();
-    for (const order of orders) {
-      await sql`
-        INSERT INTO dropshipping_orders (id, stripe_session_id, data, created_at, updated_at)
-        VALUES (
-          ${order.id},
-          ${order.stripeSessionId ?? ""},
-          ${sql.json(order as never)},
-          ${order.createdAt},
-          ${order.updatedAt}
-        )
-        ON CONFLICT (id) DO UPDATE SET
-          stripe_session_id = EXCLUDED.stripe_session_id,
-          data = EXCLUDED.data,
-          updated_at = EXCLUDED.updated_at
-      `;
-    }
-    return;
-  }
-
-  const target = getOrdersPath();
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.writeFile(target, JSON.stringify(orders, null, 2), "utf8");
+export async function committedUnits(live: boolean) {
+  const sql = await ordersDb();
+  const rows = await sql`
+    SELECT product_id, SUM(quantity) AS quantity FROM maxi_order_units
+    WHERE live = ${live} AND state <> 'released' GROUP BY product_id
+  `;
+  return new Map<string, number>(rows.map((row) => [row.product_id, Number(row.quantity)]));
 }
 
 function createOrderNumber() {
   const date = new Date();
   const day = date.toISOString().slice(0, 10).replace(/-/g, "");
-  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+  const suffix = randomUUID().slice(0, 8).toUpperCase();
   return `MT-DROP-${day}-${suffix}`;
 }
 
 function getQuantity(productId: string, cartLines: CartLine[]) {
   return cartLines.find((line) => line.productId === productId)?.quantity ?? 1;
-}
-
-function getStockDecrementItems(order: DropshippingOrder) {
-  return order.lines
-    .map((line) => ({
-      productId: line.productId,
-      quantity: Math.max(0, Math.trunc(Number(line.quantity)) || 0),
-    }))
-    .filter((line) => line.productId && line.quantity > 0);
-}
-
-function appendInternalNote(currentNote: string | undefined, note: string) {
-  const current = currentNote?.trim();
-
-  if (!current) {
-    return note;
-  }
-
-  if (current.includes(note)) {
-    return current;
-  }
-
-  return `${current}\n${note}`;
 }
 
 export async function recordDropshippingCheckoutDraft({
@@ -180,16 +124,12 @@ export async function recordDropshippingCheckoutDraft({
 }) {
   const dropshippingProducts = products.filter(isDropshippingProduct);
 
-  if (dropshippingProducts.length === 0) {
-    return null;
+  if (!products.length || dropshippingProducts.length !== products.length ||
+    products.length !== cartLines.length || new Set(products.map((p) => p.id)).size !== products.length) {
+    throw new Error("invalid_order");
   }
-
-  const orders = await readDropshippingOrders();
-  const existing = orders.find((order) => order.stripeSessionId === stripeSessionId);
-
-  if (existing) {
-    return existing;
-  }
+  const live = stripeSessionId.startsWith("cs_live_");
+  if (!live && !stripeSessionId.startsWith("cs_test_")) throw new Error("invalid_session");
 
   const now = new Date().toISOString();
   const lines = dropshippingProducts.map((product) => {
@@ -227,7 +167,7 @@ export async function recordDropshippingCheckoutDraft({
 
   const customer = shippingValidation.selection.customer;
   const order: DropshippingOrder = {
-    id: `drop_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    id: `drop_${randomUUID()}`,
     orderNumber: createOrderNumber(),
     stripeSessionId,
     paymentStatus: "stripe-session-created",
@@ -251,107 +191,127 @@ export async function recordDropshippingCheckoutDraft({
     estimatedMarginCents: Math.max(0, soldTotalCents - supplierTotalCents),
     shippingPriceCents: shippingValidation.method.price,
     internalNote:
-      "Commande fournisseur a valider manuellement. Aucun achat fournisseur automatique n'est execute.",
+      "Commande fournisseur à vérifier avant transmission.",
     createdAt: now,
     updatedAt: now,
   };
 
-  await writeDropshippingOrders([order, ...orders]);
-  return order;
+
+  const sql = await ordersDb();
+  // Same lock order for overlapping carts. Check capacity under the lock,
+  // before making any Stripe URL available to the customer.
+  return sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(1, hashtext(${stripeSessionId}))`;
+    const existing = await tx`SELECT id FROM dropshipping_orders WHERE stripe_session_id = ${stripeSessionId}`;
+    if (existing.length) throw new Error("duplicate_session");
+    for (const product of [...products].sort((a, b) => a.id < b.id ? -1 : 1)) {
+      const quantity = cartLines.find((line) => line.productId === product.id)?.quantity;
+      if (!quantity || !Number.isSafeInteger(quantity) || quantity <= 0) throw new Error("invalid_quantity");
+      await tx`SELECT pg_advisory_xact_lock(2, hashtext(${product.id}))`;
+      const [used] = await tx`
+        SELECT COALESCE(SUM(quantity), 0) AS total FROM maxi_order_units
+        WHERE product_id = ${product.id} AND live = ${live} AND state <> 'released'
+      `;
+      if (Number(used.total) + quantity > approvedUnits(product)) throw new Error("stock_unavailable");
+      await tx`INSERT INTO maxi_order_units(session_id, product_id, live, quantity, state)
+        VALUES (${stripeSessionId}, ${product.id}, ${live}, ${quantity}, 'reserved')`;
+    }
+    await tx`INSERT INTO dropshipping_orders(id, stripe_session_id, data, created_at, updated_at)
+      VALUES (${order.id}, ${stripeSessionId}, ${tx.json(order as never)}, ${now}, ${now})`;
+    return order;
+  });
 }
 
-export async function markDropshippingOrderPaid(stripeSessionId: string) {
-  const orders = await readDropshippingOrders();
-  let updatedOrder: DropshippingOrder | null = null;
-  const orderIndex = orders.findIndex(
-    (order) => order.stripeSessionId === stripeSessionId,
-  );
+export async function releaseExpiredOrder(sessionId: string) {
+  const sql = await ordersDb();
+  await sql.begin(async (tx) => {
+    const rows = await tx`SELECT data FROM dropshipping_orders
+      WHERE stripe_session_id = ${sessionId} FOR UPDATE`;
+    if (rows.length !== 1 || rows[0].data.paymentStatus !== "stripe-session-created") return;
+    await tx`UPDATE maxi_order_units SET state = 'released'
+      WHERE session_id = ${sessionId} AND state = 'reserved'`;
+    await tx`UPDATE dropshipping_orders SET updated_at = now(),
+      data = data || jsonb_build_object('paymentStatus','failed','stockDecrementStatus','skipped','updatedAt',now())
+      WHERE stripe_session_id = ${sessionId}`;
+  });
+}
 
-  if (orderIndex < 0) {
-    return null;
-  }
-
-  const order = orders[orderIndex];
-  const now = new Date().toISOString();
-  const existingStockStatus = order.stockDecrementStatus;
-  const stockAlreadySettled =
-    Boolean(order.stockDecrementedAt) ||
-    existingStockStatus === "done" ||
-    existingStockStatus === "skipped";
-
-  if (stockAlreadySettled) {
-    updatedOrder = {
-      ...order,
-      paymentStatus: "paid",
-      updatedAt: now,
+export async function markDropshippingOrderPaid(sessionId: string, amount: number, live: boolean) {
+  const sql = await ordersDb();
+  return sql.begin(async (tx) => {
+    const rows = await tx`SELECT data FROM dropshipping_orders
+      WHERE stripe_session_id = ${sessionId} FOR UPDATE`;
+    if (rows.length !== 1) throw new Error("order_not_unique");
+    const order = rows[0].data as DropshippingOrder;
+    if (order.stripeSessionId !== sessionId || !Number.isSafeInteger(amount) || amount <= 0 ||
+        order.soldTotalCents + order.shippingPriceCents !== amount) throw new Error("amount_mismatch");
+    if (order.paymentStatus === "paid") return order;
+    if (order.paymentStatus !== "stripe-session-created") throw new Error("order_closed");
+    const reserved = await tx`UPDATE maxi_order_units SET state = 'paid'
+      WHERE session_id = ${sessionId} AND live = ${live} AND state = 'reserved'
+      RETURNING product_id, quantity`;
+    const reconciled = reserved.length === order.lines.length && reserved.length > 0 &&
+      order.lines.every((line) => reserved.some((row) => row.product_id === line.productId && row.quantity === line.quantity));
+    const now = new Date().toISOString();
+    const paid: DropshippingOrder = {
+      ...order, paymentStatus: "paid", updatedAt: now,
+      ...(reconciled ? {
+        stockDecrementStatus: "done", stockDecrementedAt: now,
+        stockDecrementSource: "stripe-webhook", stockDecrementLineCount: reserved.length,
+      } : {
+        stockDecrementStatus: "failed", stockDecrementError: "manual_stock_check_required",
+        status: "probleme-fournisseur",
+        internalNote: "Paiement reçu sans réservation correspondante. Vérifier le stock manuellement.",
+      }),
     };
-    orders[orderIndex] = updatedOrder;
-    await writeDropshippingOrders(orders);
-    return updatedOrder;
-  }
+    await tx`UPDATE dropshipping_orders SET data = ${tx.json(paid as never)}, updated_at = now()
+      WHERE id = ${order.id}`;
+    if (live) {
+      await tx`INSERT INTO maxi_order_effects(session_id,kind)
+        VALUES (${sessionId}, 'customer'), (${sessionId}, 'merchant') ON CONFLICT DO NOTHING`;
+      if (reconciled && process.env.CJ_ENABLED === "true" && !order.supplierOrderReference) {
+        await tx`INSERT INTO maxi_order_effects(session_id,kind)
+          VALUES (${sessionId}, 'supplier') ON CONFLICT DO NOTHING`;
+      }
+    }
+    return paid;
+  });
+}
 
-  if (!existingStockStatus && order.paymentStatus === "paid") {
-    const manualRecheckNote =
-      "Commande payee avant le verrou webhook stock: stock a recontroler manuellement, aucun decrement automatique retroactif.";
-    updatedOrder = {
-      ...order,
-      paymentStatus: "paid",
-      stockDecrementStatus: "skipped",
-      stockDecrementError: "legacy_paid_order_manual_stock_recheck_required",
-      internalNote: appendInternalNote(order.internalNote, manualRecheckNote),
-      updatedAt: now,
-    };
-    orders[orderIndex] = updatedOrder;
-    await writeDropshippingOrders(orders);
-    return updatedOrder;
-  }
+export async function readOrderEffects(): Promise<Array<{ sessionId: string; kind: string; state: string }>> {
+  const sql = await ordersDb();
+  const rows = await sql`SELECT session_id, kind, state FROM maxi_order_effects`;
+  return rows.map(({ session_id, kind, state }) => ({ sessionId: session_id, kind, state }));
+}
 
-  const stockItems = getStockDecrementItems(order);
+type Effect = "customer" | "merchant" | "supplier";
 
-  if (stockItems.length === 0) {
-    updatedOrder = {
-      ...order,
-      paymentStatus: "paid",
-      stockDecrementStatus: "skipped",
-      stockDecrementError: "no_dropshipping_line_to_decrement",
-      updatedAt: now,
-    };
-    orders[orderIndex] = updatedOrder;
-    await writeDropshippingOrders(orders);
-    return updatedOrder;
-  }
+// Only actions created alongside the first payment can run. In particular,
+// replays of historical paid orders never trigger a new email or purchase.
+export async function claimOrderEffect(sessionId: string, kind: Effect) {
+  const sql = await ordersDb();
+  const rows = await sql`UPDATE maxi_order_effects SET state = 'started', started_at = now()
+    WHERE session_id = ${sessionId} AND kind = ${kind} AND state = 'pending'
+    RETURNING kind`;
+  return rows.length === 1;
+}
 
-  try {
-    await decrementQuickProductStock(stockItems);
-  } catch {
-    const failureNote =
-      "Webhook Stripe: paiement confirme, mais decrement stock local a relancer/verifier manuellement.";
-    updatedOrder = {
-      ...order,
-      paymentStatus: "paid",
-      stockDecrementStatus: "failed",
-      stockDecrementError: "stock_decrement_failed_manual_recheck_required",
-      internalNote: appendInternalNote(order.internalNote, failureNote),
-      updatedAt: now,
-    };
-    orders[orderIndex] = updatedOrder;
-    await writeDropshippingOrders(orders);
-    throw new Error("stock_decrement_failed");
-  }
+export async function finishOrderEffect(sessionId: string, kind: Effect, ok: boolean) {
+  const sql = await ordersDb();
+  await sql`UPDATE maxi_order_effects SET state = ${ok ? "done" : "manual"}
+    WHERE session_id = ${sessionId} AND kind = ${kind} AND state = 'started'`;
+}
 
-  updatedOrder = {
-    ...order,
-    paymentStatus: "paid",
-    stockDecrementStatus: "done",
-    stockDecrementedAt: now,
-    stockDecrementSource: "stripe-webhook",
-    stockDecrementLineCount: stockItems.length,
-    stockDecrementError: undefined,
-    updatedAt: now,
-  };
-  orders[orderIndex] = updatedOrder;
-  await writeDropshippingOrders(orders);
-  return updatedOrder;
+async function editOrder(orderId: string, change: (order: DropshippingOrder) => DropshippingOrder) {
+  const sql = await ordersDb();
+  return sql.begin(async (tx) => {
+    const [row] = await tx`SELECT data FROM dropshipping_orders WHERE id = ${orderId} FOR UPDATE`;
+    if (!row) return null;
+    const order = change(row.data as DropshippingOrder);
+    await tx`UPDATE dropshipping_orders SET data = ${tx.json(order as never)}, updated_at = now()
+      WHERE id = ${orderId}`;
+    return order;
+  });
 }
 
 export async function updateDropshippingOrder(
@@ -359,78 +319,40 @@ export async function updateDropshippingOrder(
   patch: {
     status?: DropshippingOrderStatus;
     trackingNumber?: string;
+    supplierChannel?: "cj";
     supplierOrderReference?: string;
     internalNote?: string;
     followUpMessagePreparedAt?: string;
   },
 ) {
-  const orders = await readDropshippingOrders();
-  let updatedOrder: DropshippingOrder | null = null;
-  const updatedOrders = orders.map((order) => {
-    if (order.id !== orderId) {
-      return order;
+  return editOrder(orderId, (order) => {
+    const status = patch.status ? sanitizeDropshippingStatus(patch.status) : order.status;
+    const trackingNumber = patch.trackingNumber ?? order.trackingNumber;
+    if (order.paymentStatus !== "paid" || !order.stripeSessionId?.startsWith("cs_live_") ||
+        ((status === "expedie" || status === "livre") && !trackingNumber?.trim())) {
+      throw new Error("invalid_order_transition");
     }
-
-    const status = patch.status
-      ? sanitizeDropshippingStatus(patch.status)
-      : order.status;
-
-    updatedOrder = {
-      ...order,
-      status,
-      trackingNumber: patch.trackingNumber ?? order.trackingNumber,
-      supplierOrderReference:
-        patch.supplierOrderReference ?? order.supplierOrderReference,
+    return {
+      ...order, status, trackingNumber,
+      supplierChannel: patch.supplierChannel ??
+        (patch.supplierOrderReference !== undefined && patch.supplierOrderReference !== order.supplierOrderReference
+          ? undefined : order.supplierChannel),
+      supplierOrderReference: patch.supplierOrderReference ?? order.supplierOrderReference,
       internalNote: patch.internalNote ?? order.internalNote,
-      followUpMessagePreparedAt:
-        patch.followUpMessagePreparedAt ?? order.followUpMessagePreparedAt,
+      followUpMessagePreparedAt: patch.followUpMessagePreparedAt ?? order.followUpMessagePreparedAt,
       updatedAt: new Date().toISOString(),
     };
-
-    return updatedOrder;
   });
-
-  if (!updatedOrder) {
-    return null;
-  }
-
-  await writeDropshippingOrders(updatedOrders);
-  return updatedOrder;
 }
 
-/**
- * Pose la date d'envoi d'un email client sur la commande.
- *
- * Sert uniquement de verrou anti-doublon : on n'ecrit qu'une seule fois,
- * et seulement APRES qu'un email a reellement ete envoye. Aucun appel
- * reseau, aucune commande fournisseur ici.
- */
 export async function markDropshippingOrderEmailSent(
   orderId: string,
   field: "confirmationEmailSentAt" | "shippingEmailSentAt",
 ) {
-  const orders = await readDropshippingOrders();
-  const orderIndex = orders.findIndex((order) => order.id === orderId);
-
-  if (orderIndex < 0) {
-    return null;
-  }
-
-  const order = orders[orderIndex];
-
-  if (order[field]) {
-    return order;
-  }
-
-  const now = new Date().toISOString();
-  const updatedOrder: DropshippingOrder =
-    field === "confirmationEmailSentAt"
-      ? { ...order, confirmationEmailSentAt: now, updatedAt: now }
-      : { ...order, shippingEmailSentAt: now, updatedAt: now };
-
-  orders[orderIndex] = updatedOrder;
-  await writeDropshippingOrders(orders);
-  return updatedOrder;
+  return editOrder(orderId, (order) => {
+    const now = new Date().toISOString();
+    return order[field] ? order : { ...order, [field]: now, updatedAt: now };
+  });
 }
 
 export function getDropshippingConnectorStatus() {

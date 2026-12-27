@@ -5,9 +5,11 @@ import { PageHeader } from "@/components/PageHeader";
 import { isAdminModeEnabled } from "@/lib/admin";
 import { categories } from "@/lib/catalog";
 import { readQuickProducts } from "@/lib/catalog-server";
+import { dropshippingOrderStatuses } from "@/lib/dropshipping-shared";
 import {
   getDropshippingConnectorStatus,
   readDropshippingOrders,
+  readOrderEffects,
 } from "@/lib/dropshipping-server";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +33,7 @@ function getSearchParamValue(
 export default async function AdminDropshippingPage({
   searchParams,
 }: AdminDropshippingPageProps) {
-  const adminEnabled = isAdminModeEnabled();
+  const adminEnabled = await isAdminModeEnabled();
 
   if (!adminEnabled) {
     return (
@@ -50,11 +52,26 @@ export default async function AdminDropshippingPage({
     );
   }
 
-  const [orders, connectorStatus, quickProducts] = await Promise.all([
-    readDropshippingOrders(),
+  const [orders, effects, connectorStatus, quickProducts] = await Promise.all([
+    readDropshippingOrders().catch(() => null),
+    readOrderEffects().catch(() => null),
     Promise.resolve(getDropshippingConnectorStatus()),
     readQuickProducts(),
   ]);
+  // Ne transmettre au panneau que les commandes réelles effectivement payées.
+  const paidOrders = (orders ?? []).filter(
+    (order) =>
+      order.paymentStatus === "paid" &&
+      /^cs_live_[A-Za-z0-9_]+$/.test(order.stripeSessionId ?? "") &&
+      dropshippingOrderStatuses.includes(order.status),
+  );
+  const paidSessions = new Set(paidOrders.map((order) => order.stripeSessionId));
+  const effectBySession: Record<string, Record<string, string>> = {};
+  for (const { sessionId, kind, state } of effects ?? []) {
+    if (!paidSessions.has(sessionId) || !["customer", "merchant", "supplier"].includes(kind)) continue;
+    (effectBySession[sessionId] ??= {})[kind] = state;
+  }
+
   const partnerDraftProducts = quickProducts.filter(
     (product) => product.status === "draft" && product.dropshipping?.enabled,
   );
@@ -73,8 +90,8 @@ export default async function AdminDropshippingPage({
     <>
       <PageHeader
         eyebrow="Admin"
-        title="Produits partenaires - Commandes à traiter"
-        description="Tableau de bord semi-automatique : validation humaine obligatoire avant toute commande fournisseur."
+        title="Commandes partenaires"
+        description="Vérifiez les paiements réels, la transmission au fournisseur et les notifications. Actualisez la page pour obtenir le dernier état."
       />
       <section className="container-page pt-8">
         <div className="flex flex-wrap gap-2">
@@ -99,7 +116,9 @@ export default async function AdminDropshippingPage({
         </div>
       </section>
       <DropshippingAdminPanel
-        initialOrders={orders}
+        initialOrders={paidOrders}
+        ordersUnavailable={orders === null}
+        effects={effects === null ? null : effectBySession}
         initialDraftProducts={partnerDraftProducts}
         connectorStatus={connectorStatus}
         dropshippingCategories={dropshippingCategories}

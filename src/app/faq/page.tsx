@@ -4,9 +4,14 @@ import { PageHeader } from "@/components/PageHeader";
 
 const questions = [
   {
+    question: "Que signifie « sur demande » ?",
+    answer:
+      "Nous devons vérifier la disponibilité et le délai de livraison de l’article. Cliquez sur « Vérifier la disponibilité », renseignez votre nom et votre adresse e-mail, puis envoyez la demande. Ce message ne réserve aucun article et ne déclenche ni commande ni paiement.",
+  },
+  {
     question: "Quels sont les délais de livraison ?",
     answer:
-      "La plupart de nos produits sont livrés sous 7 à 14 jours ouvrés, avec un numéro de suivi communiqué dès l'expédition. Le délai estimé est affiché sur chaque fiche produit avant l'achat.",
+      "Le délai estimé dépend de l’article. Consultez sa fiche ou demandez-nous une estimation si sa disponibilité reste à confirmer.",
   },
   {
     question: "Comment se passe le paiement ?",
@@ -36,12 +41,12 @@ const questions = [
   {
     question: "Comment contacter le service client ?",
     answer:
-      "Par email à contact@maxitrouvaille.fr, ou via le bouton « Envoyer un message » présent sur chaque fiche produit. Nous répondons rapidement à chaque demande.",
+      "Écrivez à contact@maxitrouvaille.fr ou utilisez le formulaire sur la fiche du produit. Le formulaire transmet sa référence au service client.",
   },
   {
     question: "Un produit est en rupture, reviendra-t-il ?",
     answer:
-      "Le catalogue évolue régulièrement : nouveautés chaque semaine et retours en stock fréquents. N'hésitez pas à nous envoyer un message depuis la fiche produit pour savoir si un article sera de nouveau disponible.",
+      "Le réapprovisionnement dépend de chaque produit. Vous pouvez nous interroger depuis sa fiche.",
   },
 ];
 

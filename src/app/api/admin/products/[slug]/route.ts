@@ -221,7 +221,7 @@ async function buildImageList(product: Product, formData: FormData) {
 }
 
 export async function GET(_request: Request, context: RouteContext) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 
@@ -236,7 +236,7 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 

@@ -1,3 +1,5 @@
+import { committedUnits } from "@/lib/dropshipping-server";
+import { approvedUnits, checkoutReady, isQuarantined } from "@/lib/sale-policy";
 import { promises as fs } from "fs";
 import path from "path";
 import {
@@ -60,7 +62,9 @@ function publicImagePath(image: string) {
     return null;
   }
 
-  return path.join(publicRootPath, "uploads", match[1], match[2]);
+  return match[1] === "partner-products"
+    ? path.join(publicRootPath, "uploads/partner-products", match[2])
+    : path.join(publicRootPath, "uploads/quick-products", match[2]);
 }
 
 export async function getPublicImageFileBlockers(product: Product) {
@@ -94,7 +98,7 @@ export async function getPublicImageFileBlockers(product: Product) {
 }
 
 export async function isServerPublicProduct(product: Product) {
-  return isPublicProduct(product) && (await getPublicImageFileBlockers(product)).length === 0;
+  return !isQuarantined(product) && isPublicProduct(product) && (await getPublicImageFileBlockers(product)).length === 0;
 }
 
 async function filterServerPublicProducts(productList: Product[]) {
@@ -119,8 +123,32 @@ async function filterServerPublicProducts(productList: Product[]) {
  * (qui lit dropshipping.lastSyncAt). Tout ce qui sort vers une page passe par
  * toPublicProductList().
  */
+async function withAvailability(list: Product[]): Promise<Product[]> {
+  const limits = list.map(approvedUnits);
+  let used: Map<string, number> | undefined;
+  if (checkoutReady() && limits.some((limit) => limit > 0)) {
+    try {
+      used = await committedUnits(Boolean(process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_")));
+    } catch {
+      console.error("[catalogue] Stock non vérifiable, commande désactivée.");
+    }
+  }
+  return list.map((product, index) => {
+    const stock = used ? Math.max(0, limits[index] - (used.get(product.id) || 0)) : 0;
+    return { ...product, stock, availabilityOnRequest: stock === 0 };
+  });
+}
+
 async function getPublicSourceProducts() {
-  return filterServerPublicProducts(await getAllProducts());
+  const list = await filterServerPublicProducts(await getAllProducts());
+  // L’import historique marque tout le catalogue comme nouveau. Limiter la
+  // sélection aux dernières références marquées, par date de synchronisation.
+  const latest = new Set(list.filter(isNewProduct)
+    .sort((a, b) => (b.dropshipping?.lastSyncAt || "").localeCompare(a.dropshipping?.lastSyncAt || ""))
+    .slice(0, 24).map((product) => product.id));
+  return withAvailability(list.map((product) => product.dropshipping?.isNew && !latest.has(product.id)
+    ? { ...product, dropshipping: { ...product.dropshipping, isNew: false } }
+    : product));
 }
 
 /**
@@ -167,7 +195,8 @@ export async function getCatalogProductBySlug(slug: string) {
 
 export async function getPublicCatalogProductBySlug(slug: string) {
   const product = await getCatalogProductBySlug(slug);
-  return product && (await isServerPublicProduct(product)) ? product : undefined;
+  if (!product || !(await isServerPublicProduct(product))) return undefined;
+  return (await withAvailability([product]))[0];
 }
 
 export async function getCatalogProductsByCategory(categoryId: string) {

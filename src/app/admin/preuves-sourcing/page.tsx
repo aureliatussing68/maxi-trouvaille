@@ -733,7 +733,7 @@ function missingDataState() {
 }
 
 export default async function AdminSourcingProofsPage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 

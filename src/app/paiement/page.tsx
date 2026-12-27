@@ -25,7 +25,7 @@ export default async function PaymentPage() {
       <PageHeader
         eyebrow="Paiement"
         title="Finalisez votre commande"
-        description="Adresse de livraison, récapitulatif et paiement par carte sécurisé : c'est la dernière étape avant l'expédition."
+        description="Vérifiez vos articles et choisissez votre livraison. Le montant total s’affiche avant le paiement."
       />
       <CheckoutView products={products} />
       <section className="container-page border-t border-line py-10">

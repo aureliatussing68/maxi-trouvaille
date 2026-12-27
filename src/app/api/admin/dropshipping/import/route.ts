@@ -86,7 +86,7 @@ function getImages(formData: FormData) {
 }
 
 export async function POST(request: Request) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 

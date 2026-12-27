@@ -8,7 +8,7 @@ import { getPublicProducts } from "@/lib/catalog-server";
 export const metadata: Metadata = {
   title: "Panier",
   description:
-    "Votre panier Maxi Trouvaille : vérifiez vos articles, la livraison et le total avant le paiement sécurisé.",
+    "Vérifiez votre sélection et les modes de livraison proposés avant de passer au paiement.",
   robots: {
     index: false,
     follow: true,
@@ -25,7 +25,7 @@ export default async function CartPage() {
       <PageHeader
         eyebrow="Panier"
         title="Votre sélection"
-        description="Vérifiez vos articles, la livraison et le total avant de passer au paiement sécurisé."
+        description="Vérifiez vos articles. Pour les produits sur demande, consultez la fiche avant de commander."
       />
       <CartView products={products} />
       <section className="container-page border-t border-line py-10">
@@ -42,8 +42,8 @@ export default async function CartPage() {
             <Truck className="text-teal" size={22} aria-hidden="true" />
             <h2 className="mt-3 text-base font-black">Livraison suivie</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Numéro de suivi dès l&apos;expédition, réception estimée 7 à 14
-              jours ouvrés.
+              Consultez les délais indiqués sur chaque fiche et les modes de
+              livraison proposés pour votre panier.
             </p>
           </div>
           <div className="rounded-lg border border-line bg-paper p-4 shadow-sm">

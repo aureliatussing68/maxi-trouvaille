@@ -21,6 +21,7 @@
  */
 
 import postgres from "postgres";
+import { adminAccessMode } from "@/lib/admin-auth";
 import { readRecentEmailIncidents } from "@/lib/email-incidents";
 import {
   champsManquants,
@@ -37,6 +38,9 @@ export const dynamic = "force-dynamic";
 
 const TABLES_ATTENDUES = [
   "dropshipping_orders",
+  "maxi_order_units",
+  "maxi_order_effects",
+  "product_messages",
   "email_incidents",
   "product_stats",
   "product_reviews",
@@ -410,9 +414,10 @@ export async function GET(request: Request) {
     );
   }
 
-  if (process.env.ADMIN_MODE === "true") {
+  const adminAccess = adminAccessMode();
+  if (process.env.ADMIN_MODE === "true" && adminAccess === "disabled") {
     alertes.push(
-      "ADMIN_MODE=true en production : les pages d'administration sont ouvertes SANS mot de passe. A retirer immediatement.",
+      "Administration fermée. Configurez un mot de passe ADMIN_PASSWORD robuste d’au moins 16 caractères.",
     );
   }
 
@@ -474,7 +479,8 @@ export async function GET(request: Request) {
     site: {
       url: emails.siteUrl,
       region: process.env.VERCEL_REGION ?? "(inconnue)",
-      adminOuvert: process.env.ADMIN_MODE === "true",
+      adminOuvert: adminAccess !== "disabled",
+      adminProtection: adminAccess,
     },
   };
 

@@ -35,7 +35,7 @@ const campaignConfigs: Record<CampaignKind, CampaignConfig> = {
   new: {
     badge: "Nouveautés",
     description:
-      "Les derniers produits arrivés chez Maxi Trouvaille : des trouvailles malignes ajoutées régulièrement, à découvrir en premier.",
+      "Retrouvez les derniers articles du catalogue. Vous pouvez demander leur disponibilité et le délai de livraison depuis chaque fiche.",
     icon: Sparkles,
     name: "Nouveautés",
     title: "Les nouveautés du moment",
@@ -44,11 +44,11 @@ const campaignConfigs: Record<CampaignKind, CampaignConfig> = {
   promotion: {
     badge: "Promotions",
     description:
-      "Prix barrés et bonnes affaires : la sélection promo Maxi Trouvaille, mise à jour régulièrement.",
+      "Retrouvez ici les offres de Maxi Trouvaille lorsqu’une promotion est en cours.",
     icon: BadgePercent,
     name: "Promotions",
     title: "Toutes les promotions",
-    matchesProduct: isPromotionProduct,
+    matchesProduct: (product) => product.isPurchasable && isPromotionProduct(product),
   },
 };
 
@@ -60,8 +60,8 @@ const trustCards: Array<{ icon: LucideIcon; title: string; text: string }> = [
   },
   {
     icon: Truck,
-    title: "Livraison suivie",
-    text: "Numéro de suivi et réception estimée 7 à 14 jours ouvrés.",
+    title: "Articles sur demande",
+    text: "Vérifiez la disponibilité et le délai de livraison sans engagement ni paiement.",
   },
   {
     icon: ShieldCheck,
@@ -105,8 +105,8 @@ export async function PartnerCampaignLanding({ kind }: { kind: CampaignKind }) {
           </div>
         ) : (
           <p className="rounded-lg border border-line bg-paper p-5 text-sm leading-6 text-muted">
-            De nouveaux produits arrivent très bientôt. En attendant, découvrez
-            la{" "}
+            {kind === "promotion" ? "Aucune promotion en ce moment." : "Aucune nouveauté pour le moment."}
+            {" "}Découvrez la{" "}
             <Link href="/boutique" className="font-black text-teal underline">
               boutique complète
             </Link>

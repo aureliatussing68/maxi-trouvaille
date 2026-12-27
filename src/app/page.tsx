@@ -35,7 +35,7 @@ import {
 // page d'accueil resterait gelee au dernier deploiement et la rotation ne se
 // verrait jamais. Effet de bord utile : les nouveaux produits apparaissent sur
 // l'accueil dans l'heure, sans redeploiement.
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 /**
  * UN seul bandeau de reassurance sur la page.
@@ -102,7 +102,9 @@ export default async function Home() {
   );
   const shopProductCount = publicProducts.length;
 
-  const showcasePool = buildHomeShowcasePool(purchasable);
+  const showcasePool = buildHomeShowcasePool(
+    publicProducts.filter((product) => product.isPurchasable || product.availabilityOnRequest),
+  );
   const reviewSummaryMap = await loadReviewSummaries(
     showcasePool.map((product) => product.id),
   );
@@ -161,10 +163,10 @@ export default async function Home() {
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>
               <Link
-                href="/promotions"
+                href={promoCount ? "/promotions" : "/categories"}
                 className="focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-semibold text-white/85 underline-offset-4 transition hover:text-white hover:underline"
               >
-                Voir les promotions
+                {promoCount ? "Voir les promotions" : "Explorer les rayons"}
                 <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </div>
@@ -198,11 +200,9 @@ export default async function Home() {
                   Les trouvailles du jour
                 </h2>
                 <p className="mt-1.5 text-sm leading-6 text-muted">
-                  Une sélection en stock, renouvelée chaque jour.{" "}
-                  <span className="lg:hidden">Faites glisser.</span>
-                  <span className="hidden lg:inline">
-                    Utilisez les flèches pour voir la suite.
-                  </span>
+                  {showcasePool.some((product) => product.availabilityOnRequest)
+                    ? "Pour les articles sur demande, vérifiez la disponibilité et le délai de livraison sans paiement."
+                    : "Découvrez notre sélection du jour."}
                 </p>
               </>
             }
@@ -291,11 +291,20 @@ export default async function Home() {
             Nouveautés
           </Link>
           <Link
-            href="/promotions"
+            href={promoCount ? "/promotions" : "/categories"}
             className="focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-line bg-paper px-3 text-sm font-bold hover:bg-[#f1eadf]"
           >
-            <BadgePercent size={16} aria-hidden="true" />
-            Promotions
+            {promoCount ? (
+              <>
+                <BadgePercent size={16} aria-hidden="true" />
+                Promotions
+              </>
+            ) : (
+              <>
+                <ArrowRight size={16} aria-hidden="true" />
+                Tous les rayons
+              </>
+            )}
           </Link>
         </div>
         <CategoryGrid

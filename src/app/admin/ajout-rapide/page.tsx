@@ -19,8 +19,8 @@ function lockedAdminState() {
   );
 }
 
-export default function QuickAddProductPage() {
-  if (!isAdminModeEnabled()) {
+export default async function QuickAddProductPage() {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 

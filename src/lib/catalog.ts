@@ -57,6 +57,7 @@ export type Category = {
 };
 
 export type Product = {
+  availabilityOnRequest?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -1497,6 +1498,7 @@ export function isNewProduct(product: Pick<Product, "dropshipping">) {
 export function isProductPurchasable(product: Product) {
   return (
     isPublicProduct(product) &&
+    !product.availabilityOnRequest &&
     product.stock > 0 &&
     !isComingSoonProduct(product)
   );

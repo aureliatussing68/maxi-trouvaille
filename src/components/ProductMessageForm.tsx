@@ -10,12 +10,15 @@ type ProductMessageFormProps = {
     slug: string;
     name: string;
     price: number;
+    availabilityOnRequest?: boolean;
   };
 };
 
-const defaultMessage = "Bonjour, ce produit est-il toujours disponible ?";
-
 export function ProductMessageForm({ product }: ProductMessageFormProps) {
+  const onRequest = product.availabilityOnRequest === true;
+  const defaultMessage = onRequest
+    ? "Bonjour, pouvez-vous me confirmer la disponibilité de cet article et son délai de livraison estimé ? Merci."
+    : "Bonjour, ce produit est-il toujours disponible ?";
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [message, setMessage] = useState(defaultMessage);
@@ -26,6 +29,7 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
 
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (status === "sending") return;
     setStatus("sending");
     setFeedback("");
 
@@ -55,16 +59,16 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
       };
 
       if (!response.ok) {
-        throw new Error(data.error ?? "Message impossible a envoyer.");
+        throw new Error(data.error ?? "Impossible d’envoyer le message. Veuillez réessayer.");
       }
 
       setStatus("sent");
-      // autoReply n'existe que si la reponse automatique est activee ET
-      // autorisee pour ce message. Sinon, comportement inchange.
       setFeedback(
         typeof data.autoReply === "string" && data.autoReply.trim()
           ? data.autoReply.trim()
-          : "Message enregistre. Vous pouvez le consulter dans l'admin.",
+          : onRequest
+            ? "Demande reçue. Aucune commande ni aucun paiement n’ont été effectués."
+            : "Votre message a bien été enregistré.",
       );
       setCustomerName("");
       setCustomerEmail("");
@@ -72,46 +76,65 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
     } catch (error) {
       setStatus("error");
       setFeedback(
-        error instanceof Error ? error.message : "Message impossible a envoyer.",
+        error instanceof Error && !(error instanceof TypeError || error instanceof SyntaxError)
+          ? error.message
+          : "Envoi impossible. Vérifiez votre connexion et réessayez.",
       );
     }
   }
 
   return (
-    <section id="message-produit" className="container-page pb-12">
-      <div className="rounded-lg border border-line bg-paper p-6 shadow-sm">
+    <section
+      id="message-produit"
+      tabIndex={-1}
+      aria-labelledby="titre-message-produit"
+      className="container-page scroll-mt-20 pb-12"
+    >
+      <div className="rounded-lg border border-line bg-paper p-4 shadow-sm sm:p-6">
         <div className="flex items-start gap-3">
-          <MessageCircle className="mt-1 text-teal" size={24} aria-hidden="true" />
-          <div>
-            <p className="text-sm font-bold uppercase text-teal">Message</p>
-            <h2 className="mt-1 text-2xl font-black">Envoyer un message</h2>
+          <MessageCircle className="mt-1 shrink-0 text-teal" size={24} aria-hidden="true" />
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <p className="text-xs font-bold uppercase tracking-wide text-teal">Service client</p>
+            <h2 id="titre-message-produit" className="mt-1 text-xl font-black sm:text-2xl">
+              {onRequest ? "Demande de disponibilité" : "Envoyer un message"}
+            </h2>
             <p className="mt-2 text-sm font-bold text-muted">
-              {product.name} - {formatPrice(product.price)}
+              {product.name} · {formatPrice(product.price)}
             </p>
+            {onRequest ? (
+              <p className="mt-2 text-sm leading-5 text-muted">
+                Nous vous répondrons par e-mail. Cette demande est sans engagement,
+                sans réservation et sans paiement.
+              </p>
+            ) : null}
           </div>
         </div>
 
         <form onSubmit={submitMessage} className="mt-5 grid gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm font-bold">
               Nom
               <input
                 value={customerName}
+                autoComplete="name"
+                maxLength={120}
                 onChange={(event) => setCustomerName(event.target.value)}
                 required
-                className="focus-ring min-h-12 rounded-md border border-line px-3 text-base"
+                className="focus-ring min-h-12 min-w-0 rounded-md border border-line px-3 text-base"
                 placeholder="Votre nom"
               />
             </label>
             <label className="grid gap-2 text-sm font-bold">
-              Email
+              Adresse e-mail
               <input
                 value={customerEmail}
+                autoComplete="email"
+                maxLength={180}
                 onChange={(event) => setCustomerEmail(event.target.value)}
                 required
                 type="email"
-                className="focus-ring min-h-12 rounded-md border border-line px-3 text-base"
-                placeholder="vous@email.fr"
+                className="focus-ring min-h-12 min-w-0 rounded-md border border-line px-3 text-base"
+                placeholder="vous@exemple.fr"
               />
             </label>
           </div>
@@ -122,13 +145,15 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
               value={message}
               onChange={(event) => setMessage(event.target.value)}
               required
-              rows={5}
-              className="focus-ring rounded-md border border-line px-3 py-3 text-base"
+              maxLength={2000}
+              rows={4}
+              className="focus-ring min-w-0 rounded-md border border-line px-3 py-3 text-base font-normal"
             />
           </label>
 
           {feedback ? (
             <div
+              role={status === "error" ? "alert" : "status"}
               className={`whitespace-pre-line rounded-md p-3 text-sm font-bold ${
                 status === "error"
                   ? "bg-[#fff1f2] text-rose"
@@ -149,7 +174,11 @@ export function ProductMessageForm({ product }: ProductMessageFormProps) {
             ) : (
               <Send size={18} aria-hidden="true" />
             )}
-            Envoyer le message
+            {status === "sending"
+              ? "Envoi en cours…"
+              : onRequest
+                ? "Envoyer ma demande"
+                : "Envoyer le message"}
           </button>
         </form>
       </div>

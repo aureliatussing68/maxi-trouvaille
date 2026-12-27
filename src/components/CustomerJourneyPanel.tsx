@@ -20,7 +20,7 @@ const journeySteps: JourneyStep[] = [
   {
     icon: ShieldCheck,
     title: "1. Je choisis",
-    text: "Je parcours les rayons et j'ajoute mes trouvailles au panier, sans créer de compte.",
+    text: "Je consulte la fiche de l’article. Si l’achat direct est possible, je l’ajoute au panier.",
   },
   {
     icon: CreditCard,
@@ -52,8 +52,8 @@ export function CustomerJourneyPanel({ className }: { className?: string }) {
             Commander en 4 étapes simples.
           </h2>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-muted sm:text-base">
-            Du choix du produit à la réception du colis, tout se passe sur
-            Maxi Trouvaille.
+            Pour un article sur demande, commencez par vérifier sa disponibilité.
+            Cette démarche est gratuite et ne vaut pas commande.
           </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">

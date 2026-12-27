@@ -164,7 +164,7 @@ function lockedAdminState() {
 }
 
 export default async function ProductPhotoChecklistPage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 

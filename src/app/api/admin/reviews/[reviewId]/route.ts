@@ -15,7 +15,7 @@ type AdminReviewRouteProps = {
 };
 
 export async function PATCH(request: Request, { params }: AdminReviewRouteProps) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 
@@ -42,7 +42,7 @@ export async function PATCH(request: Request, { params }: AdminReviewRouteProps)
 }
 
 export async function DELETE(_request: Request, { params }: AdminReviewRouteProps) {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return adminApiUnavailable();
   }
 

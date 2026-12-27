@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Boutique",
   description:
-    "Toute la boutique Maxi Trouvaille : recherchez parmi nos produits malins à petits prix, paiement sécurisé et livraison suivie.",
+    "Parcourez la boutique Maxi Trouvaille par rayon ou par prix et vérifiez la disponibilité des articles qui vous intéressent.",
 };
 
 export default async function ShopPage({
@@ -32,7 +32,7 @@ export default async function ShopPage({
   const productIds = publicProducts.map((product) => product.id);
   const statsMap = await getProductStatsMap(productIds);
   const reviewSummaryMap = await getApprovedReviewSummaryMap(productIds);
-  const adminMode = isAdminModeEnabled();
+  const adminMode = await isAdminModeEnabled();
   const statsByProductId = Object.fromEntries(statsMap.entries());
   const reviewSummaryByProductId = Object.fromEntries(reviewSummaryMap.entries());
   const productCountByCategoryId = countProductsByCategory(
@@ -49,7 +49,11 @@ export default async function ShopPage({
       <PageHeader
         eyebrow="Boutique"
         title="Toute la boutique"
-        description="Recherchez un produit, filtrez par rayon et commandez en quelques clics."
+        description={
+          publicProducts.some((product) => product.availabilityOnRequest)
+            ? "Pour les articles sur demande, vérifiez la disponibilité et le délai de livraison sans engagement ni paiement."
+            : "Recherchez un produit et filtrez les résultats par rayon ou par prix."
+        }
         compact
       />
       <section className="container-page pb-8 pt-4 sm:pt-6">

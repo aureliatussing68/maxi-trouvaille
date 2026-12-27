@@ -65,7 +65,9 @@ async function sendEmailTraced(
   input: SendEmailInput,
   orderReference = "",
 ) {
-  const result = await sendEmail(input);
+  const idempotencyKey = orderReference && kind !== "reponse-client" && kind !== "test"
+    ? `${kind}/${orderReference}` : undefined;
+  const result = await sendEmail({ ...input, idempotencyKey });
 
   if (!result.sent) {
     await recordEmailFailureIfReal({
@@ -522,7 +524,11 @@ export async function sendDropshippingShippingEmail(
       return skipped("emails_inactifs");
     }
 
-    if (order.status !== "expedie") {
+    if (!order.stripeSessionId?.startsWith("cs_live_") || process.env.VERCEL_ENV === "preview") {
+      return skipped("hors_production");
+    }
+
+    if (!order.trackingNumber?.trim() || order.status !== "expedie") {
       return skipped("statut_non_expedie");
     }
 

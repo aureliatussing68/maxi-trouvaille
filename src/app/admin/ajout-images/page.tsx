@@ -24,7 +24,7 @@ function lockedAdminState() {
 }
 
 export default async function ProductImagesPage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 

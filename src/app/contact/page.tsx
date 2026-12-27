@@ -17,7 +17,7 @@ import { CustomerJourneyPanel } from "@/components/CustomerJourneyPanel";
 export const metadata: Metadata = {
   title: "Contact - Service client",
   description:
-    "Contactez le service client Maxi Trouvaille : questions sur une commande, la livraison, le paiement, le suivi colis ou un retour. Réponse rapide par email.",
+    "Contactez Maxi Trouvaille pour vérifier la disponibilité d’un article ou poser une question sur votre commande.",
 };
 
 type SupportCard = {
@@ -65,7 +65,7 @@ export default function ContactPage() {
       <PageHeader
         eyebrow="Service client"
         title="Une question ? Nous sommes là."
-        description="Commande, livraison, paiement, suivi colis ou retour : le service client Maxi Trouvaille vous répond rapidement."
+        description="Écrivez-nous au sujet d’un article, d’une commande, d’une livraison ou d’un retour."
       />
       <section className="container-page grid gap-6 py-10 lg:grid-cols-[1fr_360px]">
         <div className="grid h-fit gap-4">
@@ -104,15 +104,14 @@ export default function ContactPage() {
                 <MessageSquare className="text-teal" size={22} aria-hidden="true" />
                 <h3 className="mt-3 font-black">Depuis une fiche produit</h3>
                 <p className="mt-2 text-sm leading-6 text-muted">
-                  Chaque fiche produit dispose d&apos;un bouton «&nbsp;Envoyer un
-                  message&nbsp;» : votre question arrive directement avec la
-                  référence du produit.
+                  Utilisez le formulaire de la fiche ou le bouton « Vérifier la
+                  disponibilité ». Votre message inclut la référence de l’article.
                 </p>
               </div>
             </div>
             <p className="mt-4 text-xs font-bold leading-5 text-muted">
-              Nous faisons le maximum pour répondre à chaque message dans les
-              plus brefs délais, du lundi au samedi.
+              Une demande de disponibilité ne réserve aucun article et ne
+              déclenche aucun paiement.
             </p>
           </div>
 
@@ -153,8 +152,8 @@ export default function ContactPage() {
             <Truck className="mb-3 text-teal" size={24} aria-hidden="true" />
             <h2 className="font-black">Livraison suivie</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Numéro de suivi communiqué dès l&apos;expédition, livraison
-              estimée 7 à 14 jours ouvrés selon les produits.
+              Le délai varie selon l’article. Après l’expédition, vous pouvez
+              suivre votre colis avec votre numéro de suivi.
             </p>
           </div>
         </aside>

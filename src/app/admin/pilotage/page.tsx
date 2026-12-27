@@ -2894,7 +2894,7 @@ function lockedAdminState() {
 }
 
 export default async function AdminPilotagePage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 

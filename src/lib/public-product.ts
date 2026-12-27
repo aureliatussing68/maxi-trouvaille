@@ -63,6 +63,7 @@ export type PublicDropshippingMeta = {
  * verdict, il suffit de transmettre le verdict.
  */
 export type PublicProduct = {
+  availabilityOnRequest?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -123,6 +124,7 @@ export const PUBLIC_PRODUCT_FIELDS = [
   "dropshipping",
   "isPublic",
   "isPurchasable",
+  "availabilityOnRequest",
 ] as const;
 
 export const PUBLIC_DROPSHIPPING_FIELDS = [
@@ -193,10 +195,12 @@ export function toPublicProduct(
     description: getPublicDescription(product.description),
     features: [...getPublicFeatures(product.features)],
     isPublic: verdict.isPublic,
-    isPurchasable: verdict.isPurchasable,
+    isPurchasable: verdict.isPurchasable && !product.availabilityOnRequest,
+    availabilityOnRequest: Boolean(product.availabilityOnRequest),
   };
 
   if (
+    !product.availabilityOnRequest &&
     typeof product.compareAtPrice === "number" &&
     Number.isFinite(product.compareAtPrice)
   ) {
@@ -230,6 +234,10 @@ export function toPublicProduct(
   const publicDropshipping = toPublicDropshipping(product.dropshipping);
 
   if (publicDropshipping) {
+    if (product.availabilityOnRequest) {
+      delete publicDropshipping.deliveryEstimate;
+      delete publicDropshipping.isPromotion;
+    }
     publicProduct.dropshipping = publicDropshipping;
   }
 

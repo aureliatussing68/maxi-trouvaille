@@ -14,7 +14,7 @@ import { CustomerSupportQuickLinks } from "@/components/CustomerSupportQuickLink
 import { PageHeader } from "@/components/PageHeader";
 import { ProductCard } from "@/components/ProductCard";
 import {
-  categories,
+  homeShowcaseCategoryIds,
   isDropshippingProduct,
   isNewProduct,
   isPromotionProduct,
@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Nos rayons",
   description:
-    "Tous les rayons Maxi Trouvaille : promotions, nouveautés, maison, cuisine, beauté, high-tech, auto-moto, animaux, enfant et mode.",
+    "Retrouvez les produits Maxi Trouvaille par rayon et vérifiez leur disponibilité.",
 };
 
 export default async function PartnerProductsPage() {
@@ -49,9 +49,6 @@ export default async function PartnerProductsPage() {
     getProductStatsMap(productIds),
     getApprovedReviewSummaryMap(productIds),
   ]);
-  const partnerCategories = categories.filter(
-    (category) => category.parentId === "dropshipping",
-  );
 
   return (
     <>
@@ -61,7 +58,7 @@ export default async function PartnerProductsPage() {
       <PageHeader
         eyebrow="Nos rayons"
         title="Tous les rayons"
-        description="Maison, cuisine, beauté, high-tech, auto-moto, animaux, enfant, mode : parcourez les rayons et commandez en quelques clics."
+        description={`Parcourez nos ${homeShowcaseCategoryIds.length} rayons et vérifiez la disponibilité des articles qui vous intéressent.`}
         compact
       />
 
@@ -81,8 +78,8 @@ export default async function PartnerProductsPage() {
           />
           <TrustItem
             icon={<PackageCheck size={18} aria-hidden="true" />}
-            title="Fiches vérifiées"
-            text="Photos fidèles, prix clairs et stock contrôlé."
+            title="Articles sur demande"
+            text="Disponibilité et délai par e-mail, sans paiement."
           />
         </div>
       </section>
@@ -105,7 +102,7 @@ export default async function PartnerProductsPage() {
             <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </div>
-        <CategoryGrid items={partnerCategories} compact eagerImageCount={0} />
+        <CategoryGrid featuredOnly compact eagerImageCount={0} />
       </section>
 
       <section className="container-page pb-12">
@@ -116,12 +113,12 @@ export default async function PartnerProductsPage() {
               Sélection du moment
             </p>
             <h2 className="mt-2 text-2xl font-black">
-              Promotions et nouveautés
+              Les articles du catalogue
             </h2>
           </div>
           <span className="inline-flex w-fit items-center gap-2 rounded-md bg-[#eff6ff] px-3 py-2 text-sm font-bold text-[#1d4ed8]">
             <Sparkles size={16} aria-hidden="true" />
-            Mis à jour régulièrement
+            {highlightedProducts.length} article{highlightedProducts.length > 1 ? "s" : ""} en ligne
           </span>
         </div>
 
@@ -138,8 +135,7 @@ export default async function PartnerProductsPage() {
           </div>
         ) : (
           <p className="rounded-lg border border-line bg-paper p-5 text-sm leading-6 text-muted">
-            De nouveaux produits arrivent très bientôt dans ce rayon. Revenez
-            dans quelques jours ou découvrez la{" "}
+            Aucun article dans ce rayon pour le moment. Découvrez la{" "}
             <Link href="/boutique" className="font-black text-teal underline">
               boutique complète
             </Link>

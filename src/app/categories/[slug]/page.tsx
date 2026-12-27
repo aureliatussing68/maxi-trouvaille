@@ -3,10 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
   ArrowRight,
-  BadgeEuro,
-  Camera,
   Headphones,
-  ShieldCheck,
   Truck,
 } from "lucide-react";
 import { CategoryGrid } from "@/components/CategoryGrid";
@@ -65,24 +62,6 @@ const legacyCategoryRedirects: Record<string, string> = {
   "colis-surprise": "nouveautes-partenaires",
 };
 
-const validationSignals = [
-  {
-    icon: Camera,
-    title: "Images exactes",
-    text: "Les visuels produits sont publiés uniquement quand la photo exacte est validée.",
-  },
-  {
-    icon: BadgeEuro,
-    title: "Prix et stock",
-    text: "Prix cible, disponibilité et conditions sont contrôlés avant affichage.",
-  },
-  {
-    icon: Truck,
-    title: "Livraison suivie",
-    text: "Délai client et suivi colis Maxi Trouvaille sont préparés avant publication.",
-  },
-];
-
 export function generateStaticParams() {
   return categories
     .filter(isPublicCategory)
@@ -96,7 +75,7 @@ export async function generateMetadata({
   const category = getCategoryBySlug(slug);
 
   return {
-    title: category && isPublicCategory(category) ? category.name : "Categorie",
+    title: category && isPublicCategory(category) ? category.name : "Catégorie",
   };
 }
 
@@ -133,11 +112,17 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
     redirect("/categories");
   }
 
-  const subcategories = getSubcategoriesByParentId(category.id);
+  if (category.id === "dropshipping-promotions") {
+    redirect("/promotions");
+  }
+  const subcategories = getSubcategoriesByParentId(category.id).filter(
+    (item) => item.id !== "dropshipping-promotions",
+  );
   const [categoryProducts, categoryCatalogProducts] = await Promise.all([
     getPublicCatalogProductsByCategory(category.id),
     getCatalogProductsByCategory(category.id),
   ]);
+  const adminMode = await isAdminModeEnabled();
   const isPartnerCategory = isDropshippingCategory(category);
   const partnerCandidateCount = categoryCatalogProducts.filter(
     isDropshippingProduct,
@@ -163,14 +148,17 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
   return (
     <>
       <PageHeader
-        eyebrow="Categorie"
+        eyebrow="Catégorie"
         title={category.name}
-        description={category.description}
+        description={category.id === "dropshipping"
+          ? "Parcourez notre sélection et vérifiez la disponibilité des articles depuis leur fiche."
+          : category.description}
+        compact
       />
       <section className="container-page py-10">
         {/* Panneaux de pilotage interne : visibles uniquement en mode admin,
             jamais pour les visiteurs de la boutique. */}
-        {isPartnerCategory && isAdminModeEnabled() ? (
+        {isPartnerCategory && adminMode ? (
           <div className="mb-10 grid gap-6">
             <PartnerCategorySafePanel
               categoryName={category.name}
@@ -209,7 +197,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
                   Produits du rayon
                 </p>
                 <h2 className="mt-2 text-2xl font-black">
-                  Arrivages disponibles
+                  Tous les articles
                 </h2>
               </div>
             ) : null}
@@ -229,46 +217,21 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         ) : (
           <section className="grid gap-6 rounded-lg border border-line bg-[#faf7f0] p-5 shadow-sm sm:p-8">
             <div className="mx-auto max-w-3xl text-center">
-              <p className="inline-flex items-center gap-2 rounded-md bg-[#eef8f6] px-3 py-2 text-sm font-bold text-teal">
-                <ShieldCheck size={16} aria-hidden="true" />
-                Lancement maîtrisé
-              </p>
-              <h2 className="mt-4 text-2xl font-black">
-                {category.name}: rayon prêt à montrer
+              <h2 className="text-2xl font-black">
+                Aucun article dans ce rayon pour le moment
               </h2>
-              <p className="mx-auto mt-3 max-w-2xl text-sm font-semibold leading-6 text-muted">
-                {partnerCandidateCount > 0
-                  ? `${partnerCandidateCount} fiches de ce rayon restent en validation. Elles seront publiées uniquement après validation des images exactes, du stock, du délai, des droits image et du partenaire logistique.`
-                  : "Les produits de ce rayon seront publiés uniquement après validation des images exactes, du stock, du délai, des droits image et du partenaire logistique."}{" "}
-                La page peut être montrée sans exposer de fiche non validée.
+              <p className="mt-3 text-sm leading-6 text-muted">
+                Vous cherchez un produit en particulier ? Écrivez-nous ou
+                parcourez les autres rayons.
               </p>
             </div>
 
-            <PartnerArticlePreviewPanel
-              categorySlug={category.slug}
-              className="bg-white"
-            />
-
-            <div className="grid gap-3 md:grid-cols-3">
-              {validationSignals.map((signal) => {
-                const Icon = signal.icon;
-
-                return (
-                  <article
-                    key={signal.title}
-                    className="rounded-lg border border-line bg-white p-4"
-                  >
-                    <span className="flex h-10 w-10 items-center justify-center rounded-md bg-[#eef8f6] text-teal">
-                      <Icon size={19} aria-hidden="true" />
-                    </span>
-                    <h3 className="mt-4 text-base font-bold">{signal.title}</h3>
-                    <p className="mt-2 text-sm leading-6 text-muted">
-                      {signal.text}
-                    </p>
-                  </article>
-                );
-              })}
-            </div>
+            {adminMode ? (
+              <PartnerArticlePreviewPanel
+                categorySlug={category.slug}
+                className="bg-white"
+              />
+            ) : null}
 
             <div className="grid gap-3 md:grid-cols-3">
               <Link

@@ -259,7 +259,7 @@ function missingSessionState() {
 }
 
 export default async function AdminExactVisualsPage() {
-  if (!isAdminModeEnabled()) {
+  if (!(await isAdminModeEnabled())) {
     return lockedAdminState();
   }
 

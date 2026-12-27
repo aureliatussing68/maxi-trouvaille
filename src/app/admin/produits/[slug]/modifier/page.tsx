@@ -17,7 +17,7 @@ export const metadata = {
 
 export default async function EditProductPage({ params }: EditProductPageProps) {
   const { slug } = await params;
-  const adminMode = isAdminModeEnabled();
+  const adminMode = await isAdminModeEnabled();
 
   if (!adminMode) {
     return (

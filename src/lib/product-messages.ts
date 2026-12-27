@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import postgres from "postgres";
@@ -55,39 +56,29 @@ type ProductMessageRow = {
 };
 
 const localMessagesPath = path.join(process.cwd(), "data", "product-messages.json");
-const temporaryMessagesPath = path.join(
-  "/tmp",
-  "maxi-trouvaille-product-messages.json",
-);
+const duplicateWindowMs = 120_000;
 
 let sqlClient: ReturnType<typeof postgres> | null = null;
 let schemaReady: Promise<void> | null = null;
 
 function getDatabaseUrl() {
   return (
-    process.env.PRODUCT_MESSAGES_DATABASE_URL ??
-    process.env.PRODUCT_STATS_DATABASE_URL ??
-    process.env.POSTGRES_URL ??
-    process.env.DATABASE_URL ??
+    process.env.PRODUCT_MESSAGES_DATABASE_URL?.trim() ||
+    process.env.PRODUCT_STATS_DATABASE_URL?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
     ""
   );
-}
-
-function canUseJsonFallback() {
-  return !getDatabaseUrl();
-}
-
-function getMessagesPath() {
-  return process.env.VERCEL === "1" && !getDatabaseUrl()
-    ? temporaryMessagesPath
-    : localMessagesPath;
 }
 
 function getSqlClient() {
   const databaseUrl = getDatabaseUrl();
 
   if (!databaseUrl) {
-    return null;
+    if (process.env.NODE_ENV === "development" && !process.env.VERCEL && !process.env.VERCEL_ENV) {
+      return null;
+    }
+    throw new Error("Stockage PostgreSQL des messages non configuré.");
   }
 
   sqlClient ??= postgres(databaseUrl, {
@@ -95,6 +86,7 @@ function getSqlClient() {
     idle_timeout: 20,
     connect_timeout: 10,
     prepare: false,
+    onnotice: () => {},
   });
 
   return sqlClient;
@@ -106,8 +98,10 @@ async function ensureMessagesSchema() {
     return;
   }
 
-  schemaReady ??= (async () => {
-    await sql`
+  schemaReady ??= sql.begin(async (tx) => {
+    // Deux instances peuvent démarrer en même temps sur une base neuve.
+    await tx`SELECT pg_advisory_xact_lock(81173, 1)`;
+    await tx`
       CREATE TABLE IF NOT EXISTS product_messages (
         id text PRIMARY KEY,
         customer_name text NOT NULL,
@@ -124,21 +118,39 @@ async function ensureMessagesSchema() {
     // CREATE TABLE IF NOT EXISTS n'ajoute jamais de colonne a une table deja
     // creee : les colonnes de service client doivent etre ajoutees a part,
     // sinon l'INSERT casse en production sur une base existante.
-    await sql`ALTER TABLE product_messages ADD COLUMN IF NOT EXISTS support_category text`;
-    await sql`ALTER TABLE product_messages ADD COLUMN IF NOT EXISTS support_status text`;
-    await sql`ALTER TABLE product_messages ADD COLUMN IF NOT EXISTS support_draft text`;
-    await sql`ALTER TABLE product_messages ADD COLUMN IF NOT EXISTS support_draft_source text`;
-    await sql`ALTER TABLE product_messages ADD COLUMN IF NOT EXISTS support_draft_model text`;
-    await sql`ALTER TABLE product_messages ADD COLUMN IF NOT EXISTS support_reason text`;
-    await sql`ALTER TABLE product_messages ADD COLUMN IF NOT EXISTS support_draft_at timestamptz`;
-    await sql`ALTER TABLE product_messages ADD COLUMN IF NOT EXISTS support_sent_at timestamptz`;
-  })();
+    await tx`
+      ALTER TABLE product_messages
+        ADD COLUMN IF NOT EXISTS support_category text,
+        ADD COLUMN IF NOT EXISTS support_status text,
+        ADD COLUMN IF NOT EXISTS support_draft text,
+        ADD COLUMN IF NOT EXISTS support_draft_source text,
+        ADD COLUMN IF NOT EXISTS support_draft_model text,
+        ADD COLUMN IF NOT EXISTS support_reason text,
+        ADD COLUMN IF NOT EXISTS support_draft_at timestamptz,
+        ADD COLUMN IF NOT EXISTS support_sent_at timestamptz
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS product_messages_created_at_idx
+      ON product_messages (created_at DESC)
+    `;
+  }).catch((error) => {
+    // Un premier échec de connexion ne doit pas bloquer toute l'instance.
+    schemaReady = null;
+    throw error;
+  });
 
   await schemaReady;
 }
 
 function cleanText(value: unknown, maxLength: number) {
   return String(value ?? "").trim().slice(0, maxLength);
+}
+
+// Les anciens formulaires acceptaient une URL arbitraire. Ne jamais en faire
+// un lien externe dans la boîte de réception ou la réponse de l'administrateur.
+function safeProductUrl(value: string | null) {
+  const slug = value?.match(/^(?:https:\/\/(?:www\.)?maxitrouvaille\.fr)?\/produit\/([a-z0-9_-]+)$/i)?.[1];
+  return slug ? `https://maxitrouvaille.fr/produit/${slug}` : "";
 }
 
 function normalizeDate(input: Date | string) {
@@ -189,7 +201,7 @@ function mapRow(row: ProductMessageRow): ProductMessage {
     productId: cleanText(row.product_id, 120),
     productName: cleanText(row.product_name, 220),
     productPrice: Math.max(0, Math.trunc(Number(row.product_price)) || 0),
-    productUrl: cleanText(row.product_url, 500),
+    productUrl: safeProductUrl(row.product_url),
     createdAt: normalizeDate(row.created_at),
     ...supportFieldsFromRow(row),
   };
@@ -241,12 +253,64 @@ function sanitizeMessage(input: unknown): ProductMessage[] {
         productId: cleanText(maybeMessage.productId, 120),
         productName: cleanText(maybeMessage.productName, 220),
         productPrice: Math.max(0, Math.trunc(Number(maybeMessage.productPrice)) || 0),
-        productUrl: cleanText(maybeMessage.productUrl, 500),
+        productUrl: safeProductUrl(maybeMessage.productUrl),
         createdAt: maybeMessage.createdAt,
         ...readSupportFields(maybeMessage),
       },
     ];
   });
+}
+
+async function readLocalMessages() {
+  let content: string;
+  try {
+    content = await fs.readFile(localMessagesPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+
+  const parsed: unknown = JSON.parse(content);
+  const messages = sanitizeMessage(parsed);
+  if (!Array.isArray(parsed) || parsed.length !== messages.length) {
+    throw new Error("Fichier local de messages invalide.");
+  }
+  return messages;
+}
+
+// Compatibilité avec le fichier de développement uniquement. Les éditions
+// sont sérialisées et le remplacement est atomique, même en cas d'erreur.
+let localWrites = Promise.resolve();
+
+function editLocalMessages(
+  edit: (messages: ProductMessage[]) => ProductMessage | null,
+) {
+  const operation = localWrites.then(async () => {
+    const directory = path.dirname(localMessagesPath);
+    await fs.mkdir(directory, { recursive: true });
+    const pending = path.join(directory, "tmp-product-messages.json");
+    // Ouverture exclusive pour éviter d'écraser une autre instance locale.
+    const file = await fs.open(pending, "wx", 0o600);
+    let replaced = false;
+    try {
+      const messages = await readLocalMessages();
+      const result = edit(messages);
+      if (result) {
+        await file.writeFile(JSON.stringify(messages, null, 2), "utf8");
+        await file.close();
+        await fs.rename(pending, localMessagesPath);
+        replaced = true;
+      }
+      return result;
+    } finally {
+      if (!replaced) {
+        await file.close();
+        await fs.rm(pending, { force: true });
+      }
+    }
+  });
+  localWrites = operation.then(() => undefined, () => undefined);
+  return operation;
 }
 
 export async function readProductMessages() {
@@ -280,22 +344,16 @@ export async function readProductMessages() {
     return rows.map(mapRow);
   }
 
-  if (!canUseJsonFallback()) {
-    return [];
-  }
-
-  try {
-    const content = await fs.readFile(getMessagesPath(), "utf8");
-    return sanitizeMessage(JSON.parse(content));
-  } catch {
-    return [];
-  }
+  return readLocalMessages();
 }
 
+// null signifie qu'une demande identique vient déjà d'être validée.
+// Dans ce cas, l'appelant confirme la réception sans relancer l'alerte.
 export async function createProductMessage(input: ProductMessageInput) {
   const message: ProductMessage = {
     ...input,
-    id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    productUrl: safeProductUrl(input.productUrl),
+    id: `msg_${randomUUID()}`,
     createdAt: new Date().toISOString(),
   };
 
@@ -303,44 +361,51 @@ export async function createProductMessage(input: ProductMessageInput) {
 
   if (sql) {
     await ensureMessagesSchema();
-    await sql`
-      INSERT INTO product_messages (
-        id,
-        customer_name,
-        customer_email,
-        message,
-        product_id,
-        product_name,
-        product_price,
-        product_url,
-        created_at
-      )
-      VALUES (
-        ${message.id},
-        ${message.customerName},
-        ${message.customerEmail},
-        ${message.message},
-        ${message.productId},
-        ${message.productName},
-        ${message.productPrice},
-        ${message.productUrl},
-        ${message.createdAt}
-      )
-    `;
+    return sql.begin(async (tx) => {
+      // Ce verrou ne couvre que les demandes pour ce produit et ce courriel.
+      // La relecture se fait après son acquisition, y compris entre instances.
+      const key = `${message.productId}:${message.customerEmail}`;
+      await tx`SELECT pg_advisory_xact_lock(81174, hashtext(${key}))`;
+      const [existing] = await tx`
+        SELECT id FROM product_messages
+        WHERE created_at >= now() - ${duplicateWindowMs} * interval '1 millisecond'
+          AND product_id = ${message.productId}
+          AND customer_email = ${message.customerEmail}
+          AND customer_name = ${message.customerName}
+          AND message = ${message.message}
+        LIMIT 1
+      `;
+      if (existing) return null;
 
-    return message;
+      const [saved] = await tx<{ id: string }[]>`
+        INSERT INTO product_messages (
+          id, customer_name, customer_email, message, product_id,
+          product_name, product_price, product_url, created_at
+        )
+        VALUES (
+          ${message.id}, ${message.customerName}, ${message.customerEmail},
+          ${message.message}, ${message.productId}, ${message.productName},
+          ${message.productPrice}, ${message.productUrl}, now()
+        )
+        RETURNING id
+      `;
+      if (saved?.id !== message.id) throw new Error("Échec du stockage du message.");
+      return message;
+    });
   }
 
-  const messages = await readProductMessages();
-  const messagesPath = getMessagesPath();
-  await fs.mkdir(path.dirname(messagesPath), { recursive: true });
-  await fs.writeFile(
-    messagesPath,
-    JSON.stringify([message, ...messages], null, 2),
-    "utf8",
-  );
-
-  return message;
+  return editLocalMessages((messages) => {
+    const duplicate = messages.some((entry) =>
+      Date.parse(entry.createdAt) >= Date.now() - duplicateWindowMs &&
+      entry.productId === message.productId &&
+      entry.customerEmail === message.customerEmail &&
+      entry.customerName === message.customerName &&
+      entry.message === message.message
+    );
+    if (duplicate) return null;
+    messages.unshift(message);
+    return message;
+  });
 }
 
 /**
@@ -351,6 +416,7 @@ export async function createProductMessage(input: ProductMessageInput) {
 export async function updateProductMessageSupport(
   id: string,
   patch: ProductMessageSupport,
+  onlyIfUntouched = false,
 ): Promise<ProductMessage | null> {
   const messageId = cleanText(id, 120);
   if (!messageId) {
@@ -374,6 +440,9 @@ export async function updateProductMessageSupport(
         support_draft_at = COALESCE(${support.supportDraftAt ?? null}::timestamptz, support_draft_at),
         support_sent_at = COALESCE(${support.supportSentAt ?? null}::timestamptz, support_sent_at)
       WHERE id = ${messageId}
+        AND (NOT ${onlyIfUntouched}::boolean OR (
+          support_status IS NULL AND support_draft IS NULL AND support_sent_at IS NULL
+        ))
       RETURNING
         id,
         customer_name,
@@ -397,27 +466,18 @@ export async function updateProductMessageSupport(
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  if (!canUseJsonFallback()) {
-    return null;
-  }
-
-  const messages = await readProductMessages();
-  const index = messages.findIndex((entry) => entry.id === messageId);
-  if (index < 0) {
-    return null;
-  }
-
-  const updated: ProductMessage = { ...messages[index] };
-  for (const [key, value] of Object.entries(support)) {
-    if (value !== undefined) {
-      (updated as Record<string, unknown>)[key] = value;
+  return editLocalMessages((messages) => {
+    const updated = messages.find((entry) => entry.id === messageId);
+    if (!updated) return null;
+    if (onlyIfUntouched && (updated.supportStatus || updated.supportDraft || updated.supportSentAt)) {
+      return null;
     }
-  }
 
-  messages[index] = updated;
-  const messagesPath = getMessagesPath();
-  await fs.mkdir(path.dirname(messagesPath), { recursive: true });
-  await fs.writeFile(messagesPath, JSON.stringify(messages, null, 2), "utf8");
-
-  return updated;
+    for (const [key, value] of Object.entries(support)) {
+      if (value !== undefined) {
+        (updated as Record<string, unknown>)[key] = value;
+      }
+    }
+    return updated;
+  });
 }
