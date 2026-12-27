@@ -10,3 +10,10 @@ coverage
 dev-server*.log
 tmp-next-start*.log
 *.tsbuildinfo
+
+backups/
+TIKTOK/
+business-maxi-trouvailles/backups/
+business-maxi-trouvailles/sauvegardes/
+business-maxi-trouvailles/exports-publicites/
+business-maxi-trouvailles/rapatriement-*/

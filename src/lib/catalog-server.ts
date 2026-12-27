@@ -18,7 +18,7 @@ import { toPublicProduct, type PublicProduct } from "@/lib/public-product";
 import { mergeProducts, sanitizeQuickProducts } from "@/lib/quick-products";
 
 const quickProductsPath = path.join(process.cwd(), "data", "quick-products.json");
-const publicRootPath = path.join(process.cwd(), "public");
+
 
 export async function readQuickProducts(): Promise<Product[]> {
   try {
@@ -52,19 +52,29 @@ function getProductImageCandidates(product: Product) {
   );
 }
 
-function publicImagePath(image: string) {
-  const cleanImage = image.split("?")[0];
-  const match = cleanImage.match(
-    /^\/uploads\/(partner-products|quick-products)\/([a-z0-9][a-z0-9._-]*\.webp)$/i,
-  );
+// Only scan the two public catalogue directories. Share a scan between
+// concurrent product checks and keep the result for immutable deployments.
+let imageScan: Promise<Set<string>> | undefined;
 
-  if (!match) {
-    return null;
-  }
+async function readImageIndex() {
+  const [partner, quick] = await Promise.all([
+    fs.readdir(path.join(process.cwd(), "public/uploads/partner-products"), { withFileTypes: true })
+      .catch(() => []),
+    fs.readdir(path.join(process.cwd(), "public/uploads/quick-products"), { withFileTypes: true })
+      .catch(() => []),
+  ]);
+  const paths = new Set<string>();
+  for (const file of partner) if (file.isFile()) paths.add(`/uploads/partner-products/${file.name}`);
+  for (const file of quick) if (file.isFile()) paths.add(`/uploads/quick-products/${file.name}`);
+  return paths;
+}
 
-  return match[1] === "partner-products"
-    ? path.join(publicRootPath, "uploads/partner-products", match[2])
-    : path.join(publicRootPath, "uploads/quick-products", match[2]);
+function publicImageIndex() {
+  imageScan ??= readImageIndex().then((paths) => {
+    if (process.env.VERCEL !== "1" || !paths.size) imageScan = undefined;
+    return paths;
+  });
+  return imageScan;
 }
 
 export async function getPublicImageFileBlockers(product: Product) {
@@ -75,21 +85,12 @@ export async function getPublicImageFileBlockers(product: Product) {
     blockers.push("image_file_missing");
   }
 
+  const found = await publicImageIndex();
   for (const image of images) {
-    const localPath = publicImagePath(image);
-
-    if (!localPath) {
+    const clean = image.split("?")[0];
+    if (!/^\/uploads\/(partner-products|quick-products)\/[a-z0-9][a-z0-9._-]*\.webp$/i.test(clean)) {
       blockers.push("image_not_local_public_upload");
-      continue;
-    }
-
-    try {
-      const stat = await fs.stat(localPath);
-
-      if (!stat.isFile()) {
-        blockers.push("image_file_missing");
-      }
-    } catch {
+    } else if (!found.has(clean)) {
       blockers.push("image_file_missing");
     }
   }
