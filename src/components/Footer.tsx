@@ -47,8 +47,7 @@ export function Footer() {
           </div>
           <p className="max-w-md text-sm leading-6 text-white/70">
             Guides pratiques et sélection d’articles pour le quotidien.
-            Pour les produits sur demande, notre équipe en Alsace vérifie le prix livré
-            et la disponibilité avant tout achat.
+            Une sélection préparée en Alsace. Les liens affiliés sont signalés et peuvent nous rapporter une commission.
           </p>
         </div>
 
@@ -108,7 +107,7 @@ export function Footer() {
         <div className="container-page flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
           <Link href="/faq#paiement" className="focus-ring inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-white/85 hover:underline">
             <MessageSquareText size={16} aria-hidden="true" />
-            Demandes de prix et paiement
+            Achats et paiement
           </Link>
           <p className="text-xs text-white/70">{SERVICE_PROMISE}</p>
         </div>

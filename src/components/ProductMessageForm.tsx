@@ -148,7 +148,7 @@ export function ProductMessageForm({ product, guide }: ProductMessageFormProps) 
             </h2>
             {product.price !== null && (
               <p className="mt-2 text-sm font-bold text-muted">
-                {product.name} · {formatPrice(product.price)}{onRequest ? " (prix indicatif hors port)" : ""}
+                {product.name}{!onRequest && <> · {formatPrice(product.price)}</>}
               </p>
             )}
             {onRequest ? (

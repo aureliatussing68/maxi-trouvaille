@@ -255,13 +255,13 @@ export default async function ProductPage({
 
           {/* Le prix passe AVANT la description : c'est l'information que le
             client cherche en arrivant sur la fiche. */}
-          {partnerUrl ? null : isComingSoon ? (
+          {partnerUrl || (onRequest && !adminMode) ? null : isComingSoon ? (
             <div className="mt-5 rounded-lg border border-[#fed7aa] bg-[#fff7ed] p-4 text-sm font-bold leading-6 text-[#9a3412]">
               Bientôt disponible sur Maxi Trouvaille
             </div>
           ) : (
             <div className="mt-5 flex flex-wrap items-end gap-3">
-              {onRequest ? <p className="w-full text-sm text-muted">Prix indicatif hors port</p> : null}
+              {onRequest ? <p className="w-full text-sm text-muted">Ancien prix · Aperçu interne</p> : null}
               <div className="text-[40px] font-black leading-none tracking-tight">
                 {formatPrice(product.price)}
               </div>

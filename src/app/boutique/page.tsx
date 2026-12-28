@@ -9,6 +9,7 @@ import {
   countProductsByCategory,
   homeShowcaseCategoryIds,
 } from "@/lib/catalog";
+import { merchantOffers } from "@/lib/merchant-offers";
 import { getPublicProducts } from "@/lib/catalog-server";
 import { getApprovedReviewSummaryMap } from "@/lib/product-reviews";
 import { getProductStatsMap } from "@/lib/product-stats";
@@ -28,7 +29,7 @@ export default async function ShopPage({
 }) {
   const params = await searchParams;
   const initialQuery = typeof params.q === "string" ? params.q.slice(0, 160) : "";
-  const publicProducts = await getPublicProducts();
+  const [publicProducts, deals] = await Promise.all([getPublicProducts(), merchantOffers()]);
   const productIds = publicProducts.map((product) => product.id);
   const statsMap = await getProductStatsMap(productIds);
   const reviewSummaryMap = await getApprovedReviewSummaryMap(productIds);
@@ -49,17 +50,16 @@ export default async function ShopPage({
       <PageHeader
         eyebrow="Boutique"
         title="Toute la boutique"
-        description={
-          publicProducts.some((product) => product.availabilityOnRequest)
-            ? "Pour les articles sur demande, vérifiez la disponibilité et le délai de livraison sans engagement ni paiement."
-            : "Recherchez un produit et filtrez les résultats par rayon ou par prix."
-        }
+        description={deals.length
+          ? "Choisissez une offre et finalisez votre commande chez le marchand."
+          : "Recherchez un article ou explorez les fiches par rayon."}
         compact
       />
       <section className="container-page pb-8 pt-4 sm:pt-6">
         <ShopProductExplorer
           key={initialQuery}
           products={publicProducts}
+          deals={deals}
           statsByProductId={statsByProductId}
           reviewSummaryByProductId={reviewSummaryByProductId}
           showAdminControls={adminMode}
@@ -87,7 +87,7 @@ export default async function ShopPage({
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">
             {homeShowcaseCategoryIds.length} rayons, {publicProducts.length}{" "}
-            produits en ligne.
+            fiches du catalogue.
           </p>
         </div>
         {/* Le bouton "Voir toutes les catégories" qui trainait dans l'en-tete de

@@ -3,6 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Check } from "lucide-react";
+import { MerchantOffers } from "@/components/MerchantOffers";
+import { merchantOffers } from "@/lib/merchant-offers";
 import { GuideCalculator } from "@/components/GuideCalculator";
 import { relatedProduct } from "@/components/GuideIndex";
 import { buyingGuides } from "@/lib/buying-guides";
@@ -14,9 +16,9 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ slug: string }> };
 
 const measurementAdvice = {
-  rangement: "Demandez les dimensions extérieures de chaque bocal avec son couvercle.",
-  bureau: "Demandez la profondeur du support déplié à l’angle que vous utiliserez.",
-  sorties: "Demandez le poids à vide avec bouchon, la capacité et le diamètre maximal de la gourde.",
+  rangement: "Vérifiez les dimensions extérieures de chaque bocal avec son couvercle.",
+  bureau: "Vérifiez la profondeur du support déplié à l’angle que vous utiliserez.",
+  sorties: "Vérifiez le poids à vide avec bouchon, la capacité et le diamètre maximal de la gourde.",
 };
 
 async function readGuide(params: Props["params"]) {
@@ -31,8 +33,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function Guide({ params }: Props) {
   const guide = await readGuide(params);
-  const links = guideOffers(guide.slug);
-  const product = relatedProduct(await getPublicProducts(), guide.slug);
+  const [products, deals] = await Promise.all([
+    getPublicProducts(), guide.slug === "bureau" ? merchantOffers() : Promise.resolve([]),
+  ]);
+  const links = guideOffers(guide.slug).filter(link => !deals.some(deal => deal.href === link.href));
+  const product = relatedProduct(products, guide.slug);
   return (
     <article className="container-page py-7 sm:py-11">
       <Link href="/guides-achat" className="focus-ring inline-flex min-h-11 items-center gap-2 text-sm font-bold text-teal hover:underline">
@@ -43,6 +48,24 @@ export default async function Guide({ params }: Props) {
         <h1 className="text-balance text-3xl font-black leading-[1.1] sm:text-5xl">{guide.title}</h1>
         <p className="mt-4 max-w-2xl text-lg leading-7 text-muted">{guide.lead}</p>
       </header>
+      <MerchantOffers deals={deals} />
+      {links.length > 0 && (
+        <section className="mb-7 rounded-lg border border-line bg-paper p-5">
+          <h2 className="text-xl font-bold">Offres des marchands · Liens affiliés</h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
+            Ces liens passent par Awin. Maxi Trouvaille peut toucher une commission si vous achetez.
+            Vérifiez le prix livré et les retours sur le site du marchand, où vous passez et payez votre commande.
+          </p>
+          <ul className="mt-3 grid gap-2">
+            {links.map((link) => <li key={link.href}>
+              <a className="focus-ring inline-flex min-h-11 items-center gap-2 font-bold text-teal underline"
+                href={link.href} rel="sponsored nofollow noopener noreferrer">
+                Acheter {link.title} chez {link.name} <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+            </li>)}
+          </ul>
+        </section>
+      )}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
         <div className="min-w-0">
           <ol className="grid gap-6 border-t border-line pt-6">
@@ -62,16 +85,7 @@ export default async function Guide({ params }: Props) {
           </section>
         </div>
         <aside className="min-w-0">
-          <GuideCalculator
-            slug={guide.slug}
-            product={product?.availabilityOnRequest && !product.isPurchasable ? {
-              id: product.id,
-              slug: product.slug,
-              name: getDisplayProductName(product),
-              price: product.price,
-              availabilityOnRequest: true,
-            } : undefined}
-          />
+          <GuideCalculator slug={guide.slug} />
           <h2 className="mb-3 mt-6 text-lg font-bold">Avant l’achat</h2>
           <ul className="grid gap-2 text-sm leading-6">
             {guide.checklist.map((line) => <li className="flex items-center gap-2" key={line}>
@@ -81,23 +95,6 @@ export default async function Guide({ params }: Props) {
           <p className="mt-3 text-sm leading-6 text-muted">{measurementAdvice[guide.slug]}</p>
         </aside>
       </div>
-      {links.length > 0 && (
-        <section className="mt-10 rounded-lg border border-line bg-paper p-5">
-          <h2 className="text-xl font-bold">Offres des marchands · Liens affiliés</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
-            Ces liens passent par Awin. Maxi Trouvaille peut toucher une commission si vous achetez.
-            Vérifiez le prix livré et les retours sur le site du marchand, où vous passez et payez votre commande.
-          </p>
-          <ul className="mt-3 grid gap-2">
-            {links.map((link) => <li key={link.href}>
-              <a className="focus-ring inline-flex min-h-11 items-center gap-2 font-bold text-teal underline"
-                href={link.href} rel="sponsored nofollow noopener noreferrer">
-                {link.title} chez {link.name} <ArrowUpRight size={16} aria-hidden="true" />
-              </a>
-            </li>)}
-          </ul>
-        </section>
-      )}
       {product && (
         <div className="mt-10 border-t border-line pt-6">
           <h2 className="text-lg font-bold">Dans la boutique Maxi Trouvaille</h2>
@@ -109,7 +106,7 @@ export default async function Guide({ params }: Props) {
           </Link>
         </div>
       )}
-      {!product && links.length === 0 && (
+      {!product && links.length === 0 && deals.length === 0 && (
         <div className="mt-10 border-t border-line pt-6">
           <Link href="/contact" className="focus-ring inline-flex min-h-11 items-center gap-2 font-bold text-teal underline">
             Nous contacter pour vérifier les mesures
