@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { LockKeyhole, Pencil, Store } from "lucide-react";
 import { AddToCartButton } from "@/components/AddToCartButton";
-import { ProductAvailabilityLink } from "@/components/ProductAvailabilityLink";
 import { ReviewSummaryBadge } from "@/components/ReviewStars";
 import {
   getClientCategoryNameById,
@@ -61,7 +60,7 @@ export function ProductCard({
   const categoryName = getClientCategoryNameById(product.categoryId);
   const displayName = getDisplayProductName(product);
   const discountPercent = getRealDiscountPercent(product);
-  const onRequest = product.availabilityOnRequest === true;
+  const onRequest = product.availabilityOnRequest === true || product.affiliateOffer === true;
   const showReferencePrice = !onRequest && shouldShowReferencePrice(product);
   const isComingSoon = !onRequest && isClientComingSoonProduct(product);
   const canRenderPublicProduct = isClientPublicProduct(product);
@@ -165,21 +164,29 @@ export function ProductCard({
         <div className="mt-auto pt-3">
           {product.affiliateOffer ? (
             <>
-              <p className="text-xs font-semibold text-muted">Lien affilié · AliExpress</p>
-              <Link
-                href={`/produit/${product.slug}`}
+              <p className="text-xs font-semibold text-muted">Lien affilié · Commission possible via Awin</p>
+              <a rel="sponsored nofollow noopener noreferrer"
+                href={`/acheter/aliexpress/${product.slug}`}
                 className="focus-ring mt-3 flex min-h-12 items-center justify-center rounded-md bg-teal px-2 text-center text-sm font-bold text-white"
               >
-                Découvrir l’offre
-              </Link>
+                Acheter sur AliExpress
+                <span className="sr-only"> · {displayName}</span>
+              </a>
             </>
           ) : isComingSoon ? (
             <p className="rounded-md border border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-xs font-bold leading-5 text-[#9a3412]">
               Bientôt disponible
             </p>
+          ) : onRequest ? (
+            <>
+              <p className="text-xs font-semibold text-muted">Sur demande uniquement</p>
+              <Link href={`/produit/${product.slug}`}
+                className="focus-ring mt-2 flex min-h-11 items-center justify-center rounded-md border border-line px-2 text-center text-sm font-bold hover:bg-[#f1eadf]">
+                Voir la fiche<span className="sr-only"> de {displayName}</span>
+              </Link>
+            </>
           ) : (
             <>
-              {onRequest ? <p className="mb-1 text-xs text-muted">Prix indicatif hors port</p> : null}
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="text-xl font-black leading-none tracking-tight sm:text-2xl">
                   {formatPrice(product.price)}
@@ -195,16 +202,12 @@ export function ProductCard({
                   {stockLabel.label}
                 </p>
               ) : null}
-              {onRequest ? (
-                <ProductAvailabilityLink slug={product.slug} name={displayName} compact />
-              ) : (
-                <AddToCartButton
-                  productId={product.id}
-                  className="mt-3 w-full"
-                  label="Ajouter"
-                  disabled={!canPurchase}
-                />
-              )}
+              <AddToCartButton
+                productId={product.id}
+                className="mt-3 w-full"
+                label="Ajouter"
+                disabled={!canPurchase}
+              />
             </>
           )}
           {showAdminControls && !isShowcase ? (

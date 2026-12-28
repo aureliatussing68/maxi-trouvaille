@@ -17,7 +17,7 @@ export function shopTerms(query: string) {
   return [...new Set(tokens.filter(word => !stopWords.has(word)))];
 }
 
-function matches(terms: string[], fields: string[]) {
+export function matches(terms: string[], fields: string[]) {
   if (!terms.length) return true;
   const tokens = words(fields.join(" "));
   return terms.every(term => tokens.some(token => token.startsWith(term) || (term.length > 3 && term === token + "s")));

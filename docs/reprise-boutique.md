@@ -55,13 +55,38 @@ Vider les plafonds et désactiver les nouveaux paiements réels. Identifier les 
 
 Les 189 suspensions réversibles de `src/lib/paused-listings.ts` s'ajoutent aux sept fiches en quarantaine. Le motif correspond au premier filtre bloquant. Les 34 articles conservés restent sur demande. Les trois nouveautés distinctes ouvrent un formulaire de prix livré sans panier. Le contact par courriel reste disponible en secours. Pour réintégrer une référence, contrôler la variante, les visuels et les droits, le coût TTC rendu, le stock, le suivi, la sécurité, les délais et les retours. En vente directe, appliquer ensuite les contrôles d'encaissement ci-dessus.
 
+## Achat chez le marchand depuis la vitrine
+
+Priorité aux références que le visiteur peut acheter. Le paiement a lieu chez le marchand, qui gère l’expédition et le retour. Les liens signalés comme affiliés peuvent donner lieu à une commission après attribution et validation. Aucun achat fournisseur, transfert de carte ou envoi de coordonnées par la boutique. Les demandes historiques restent accessibles depuis les fiches et les nouveautés. Les anciens prix sur demande sont masqués.
+
+### État et mise en service
+
+Au dernier contrôle du tableau de bord, les trois demandes de partenariat (AliExpress FR, JAPANNEXT FR et UGREEN FR) attendaient une décision. La présence du code ne confirme ni l’adhésion ni une commission. Revoir les statuts à chaque reprise. Déploiement initial sans offre activée.
+
+1. Confirmer le programme **actif** et les conditions du compte dans Awin. Contrôler la destination exacte, la variante, le prix final, le stock et la livraison en France. Valider le suivi dans les outils Awin sans effectuer d’achat ni générer de trafic artificiel.
+2. Pour le flux automatisé, utiliser le [jeton personnel Awin](https://help.awin.com/apis/apidocs/api-authentication) côté serveur, dans la variable sensible de production Vercel `AWIN_PUBLISHER_TOKEN`. Il peut donner accès à plusieurs comptes. Ne jamais le copier dans le dépôt, une conversation, une URL, un rapport ou une variable publique. Utiliser un compte aux droits minimaux.
+3. Définir `AWIN_APPROVED_OFFERS` en production avec uniquement les clés contrôlées, séparées par des virgules. Commencer par une seule référence. Redéployer. Sans ces deux variables ou en préversion Vercel, aucune interrogation Awin. Le fournisseur reçoit les clics sur le lien, aucune donnée du formulaire.
+4. Vérifier la vitrine sur mobile et ordinateur, le libellé de commission et le bouton sur l’accueil, dans la boutique et sur le guide bureau. La destination doit être la bonne variante. Comparer les clics et les commandes attribués, validés et payés dans le rapport Awin. Ne compter ni les clics ni les ventes annulées comme un revenu.
+5. Pour suspendre le flux, retirer la clé concernée ou vider `AWIN_APPROVED_OFFERS` puis redéployer. Un onglet déjà ouvert peut encore contenir une ancienne offre. Aucun basculement automatique vers Stripe ou vers un lien fournisseur.
+
+| Programme | Clé | Référence | Plafond indicatif hors port |
+| --- | --- | --- | --- |
+| JAPANNEXT FR 83047 | ips238q | JN-IPS238Q | 145,00 € |
+| JAPANNEXT FR 83047 | ips2152 | JN-IPS2152FHDR-T | 229,00 € |
+| UGREEN FR 128037 | revodok8 | Revodok Pro 8 en 1 | 26,99 € |
+| UGREEN FR 128037 | vertical20471 | Support 20471 | 20,99 € |
+
+`src/lib/awin-feed.mjs` lit les [partenariats](https://help.awin.com/apidocs/list-partnerships-publishers) puis les [produits](https://help.awin.com/apidocs/search-products) à la demande. Cache de 15 minutes par instance, y compris si aucun résultat. Aucun contrôle en arrière-plan. Seuls les résultats exacts, neufs, disponibles, en euros et dotés d’un lien produit Awin reconnu pour cet éditeur et cet annonceur sont affichés. Un flux marchand absent, un autre format d’URL ou de prix, une réponse ambiguë ou une panne peuvent laisser la sélection vide malgré l’adhésion. Vérifier alors la réponse dans l’interface Awin sans enregistrer le jeton et sans inventer d’URL. Les outils de sélection manuelle des guides restent disponibles séparément.
+
+Contrôle hors réseau avec `node scripts/awin-feed.test.mjs`. Les données sont simulées. Il reste à tester la vraie réponse du compte et l’attribution d’un clic autorisé après accord.
+
 ## Affiliation AliExpress France
 
 Le parcours externe reste désactivé tant que le compte éditeur et le partenariat [Awin 26009](https://ui.awin.com/merchant-profile/26009) ne sont pas approuvés. Aucune commande automatique avec la carte du client. Ne jamais publier les identifiants de connexion, les clés API ou les coordonnées d'un acheteur.
 
 1. Après acceptation, tester dans Awin un lien profond officiel vers l'URL exacte du produit. Vérifier la variante, la livraison en France, le vendeur, les conditions, les mentions du site, la rémunération et l'attribution dans le tableau de bord. N'utiliser que les visuels autorisés.
 2. Dans `src/lib/affiliate-offers.ts`, renseigner l'identifiant **public** éditeur dans `settings.publisherId`. Chaque objet de `settings.offers` contient le slug, le lien public complet généré (`url`) et la date de fin de validité ou de prochain contrôle (`expiresAt`, UTC ISO avec millisecondes). Accepter seulement un lien HTTPS Awin complet avec awinmid, awinaffid et ued. Ne pas modifier un lien fourni pour faire passer le contrôle.
-3. Vérifier en préproduction le marquage public, la destination et l'absence de bouton panier. Une offre inscrite bloque toujours Stripe, même après expiration. Un lien expiré, ambigu ou non reconnu ramène à la demande de renseignements. Pour arrêter le partenariat, vider l'identifiant public et vérifier les plafonds avant de retirer des lignes.
+3. Vérifier en préproduction le marquage public, la destination et l'absence de bouton panier. Une offre inscrite bloque toujours Stripe, même après expiration. La carte pointe vers une route interne qui revalide l’offre au clic. Si elle a expiré, le visiteur revient à la boutique. La fiche reste consultable. Pour arrêter le partenariat, vider l'identifiant public et vérifier les plafonds avant de retirer des lignes.
 4. Exécuter `node --require tsx/cjs --test scripts/affiliate-offers.test.mjs scripts/shipping-zone.test.mjs`, puis les tests de vente sur base locale. Aucun achat réel dans ces tests.
 
 

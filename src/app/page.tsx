@@ -2,14 +2,15 @@ import Link from "next/link";
 import {
   ArrowRight,
   BadgePercent,
-  CreditCard,
+  BookOpen,
   Headphones,
   RotateCcw,
   Sparkles,
   Truck,
 } from "lucide-react";
 import { GuideIndex } from "@/components/GuideIndex";
-import { SeasonalRequests } from "@/components/SeasonalRequests";
+import { MerchantOffers } from "@/components/MerchantOffers";
+import { merchantOffers } from "@/lib/merchant-offers";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { CustomerSupportQuickLinks } from "@/components/CustomerSupportQuickLinks";
 import { HeroCarousel } from "@/components/HeroCarousel";
@@ -51,21 +52,21 @@ export const dynamic = "force-dynamic";
  */
 const quickSignals = [
   {
-    icon: CreditCard,
-    title: "Demande gratuite",
-    text: "Aucune carte nécessaire pour connaître le prix livré.",
-    href: "/boutique",
+    icon: BookOpen,
+    title: "Guides d’achat",
+    text: "Vérifiez les dimensions et la compatibilité avant de choisir.",
+    href: "/guides-achat",
   },
   {
     icon: Truck,
     title: "Suivre une commande",
-    text: "Retrouvez le suivi de votre colis avec votre numéro.",
+    text: "Pour un achat externe, consultez le suivi du marchand.",
     href: "/suivi-colis",
   },
   {
     icon: RotateCcw,
-    title: "14 jours pour changer d'avis",
-    text: "Droit de rétractation, procédure simple et claire.",
+    title: "Retours et remboursements",
+    text: "Pour les commandes passées sur Maxi Trouvaille.",
     href: "/retours-remboursements",
   },
   {
@@ -91,7 +92,7 @@ async function loadReviewSummaries(productIds: string[]) {
 }
 
 export default async function Home() {
-  const publicProducts = await getPublicProducts();
+  const [publicProducts, deals] = await Promise.all([getPublicProducts(), merchantOffers()]);
   // Verdict d'achat deja rendu par le serveur (getPublicProducts) : il n'a plus
   // besoin d'etre recalcule, et surtout il n'oblige plus a transporter le
   // dossier de sourcing jusqu'ici.
@@ -105,7 +106,7 @@ export default async function Home() {
   const shopProductCount = publicProducts.length;
 
   const showcasePool = buildHomeShowcasePool(
-    publicProducts.filter((product) => product.isPurchasable || product.availabilityOnRequest),
+    publicProducts.filter((product) => product.isPurchasable || product.affiliateOffer),
   );
   const reviewSummaryMap = await loadReviewSummaries(
     showcasePool.map((product) => product.id),
@@ -148,8 +149,9 @@ export default async function Home() {
             {/* Graisse normale, pas 900 : quand tout est en gras maximum, plus
                 rien ne ressort. Le titre reste seul en tete d'affiche. */}
             <p className="mt-4 max-w-lg text-base font-medium leading-6 text-white/90 sm:mt-5 sm:text-xl sm:leading-8">
-              Des idées pour la maison, le bureau et la voiture.
-              Demandez le prix livré et le délai par e-mail, sans engagement.
+              {deals.length
+                ? "Équipez votre bureau. Comparez les modèles et achetez directement chez le marchand."
+                : "Maison, bureau, sorties. Comparez les formats et trouvez ce qui vous convient."}
             </p>
             {/* Une seule action principale. "Suivi colis" est un service
                 apres-vente : le mettre au meme niveau que "Voir la boutique"
@@ -158,17 +160,17 @@ export default async function Home() {
                 du bas et le pied de page. */}
             <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-8">
               <Link
-                href="/boutique"
+                href={deals.length ? "#offres" : "/boutique"}
                 className="focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-brand px-6 py-3 text-[15px] font-bold text-foreground shadow-lg shadow-black/20 transition hover:bg-[#ffd166]"
               >
-                Voir la boutique
+                {deals.length ? "Voir les offres" : "Explorer la boutique"}
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>
               <Link
-                href={promoCount ? "/promotions" : "#selection-saison"}
+                href={promoCount ? "/promotions" : "/guides-achat"}
                 className="focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-semibold text-white/85 underline-offset-4 transition hover:text-white hover:underline"
               >
-                {promoCount ? "Voir les promotions" : "Voir les nouveautés"}
+                {promoCount ? "Voir les promotions" : "Guides d’achat"}
                 <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </div>
@@ -176,11 +178,9 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* Le carrousel passe avant le bandeau de reassurance : c'est la premiere
-          chose que le client doit voir en arrivant.
-          Le carrousel ET la grille sont dans UNE seule section. Avant, deux
-          blocs faisaient exactement le meme travail a 2 000 px d'intervalle,
-          avec deux titres differents pour les memes cartes. */}
+      {deals.length > 0 && (
+        <div className="container-page"><MerchantOffers deals={deals} /></div>
+      )}
       {showcase.shelf.length > 0 ? (
         <section
           className="container-page py-7 sm:py-10"
@@ -202,9 +202,7 @@ export default async function Home() {
                   Les trouvailles du jour
                 </h2>
                 <p className="mt-1.5 text-sm leading-6 text-muted">
-                  {showcasePool.some((product) => product.availabilityOnRequest)
-                    ? "Pour les articles sur demande, vérifiez la disponibilité et le délai de livraison sans paiement."
-                    : "Découvrez notre sélection du jour."}
+                  Découvrez notre sélection du jour.
                 </p>
               </>
             }
@@ -235,11 +233,11 @@ export default async function Home() {
         </section>
       ) : null}
 
-      <SeasonalRequests />
+      <GuideIndex products={publicProducts} home />
 
       <section
         className="border-y border-line bg-paper"
-        aria-label="Nos engagements : paiement, livraison, retours et service client"
+        aria-label="Guides, suivi, retours et service client"
       >
         <div className="container-page grid grid-cols-2 gap-x-4 gap-y-5 py-6 lg:grid-cols-4">
           {quickSignals.map((item) => {
@@ -279,8 +277,7 @@ export default async function Home() {
           {/* Les deux nombres viennent du catalogue, ils ne sont pas ecrits en
               dur : ils suivent tout seuls les ajouts de produits. */}
           <p className="mt-2 text-sm leading-6 text-muted">
-            {homeShowcaseCategoryIds.length} rayons, {shopProductCount} produits
-            en ligne. Ouvrez un rayon pour voir tous ses produits.
+            Parcourez les {shopProductCount} fiches du catalogue par rayon.
           </p>
         </div>
         {/* Nouveautes et Promotions sortent de la grille : ce sont des vues
@@ -322,8 +319,6 @@ export default async function Home() {
           }}
         />
       </section>
-
-      <GuideIndex products={publicProducts} home />
 
       {promoCount > 0 ? (
         <section className="border-t border-line bg-[#faf7f0]">

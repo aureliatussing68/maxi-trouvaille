@@ -16,7 +16,9 @@ import {
   Truck,
   X,
 } from "lucide-react";
-import { findGuides, findQuotes, productMatches, quoteCategories, shopTerms } from "@/lib/shop-search";
+import { MerchantOffers } from "@/components/MerchantOffers";
+import type { Deal } from "@/lib/awin-feed.mjs";
+import { findGuides, findQuotes, matches, productMatches, quoteCategories, shopTerms } from "@/lib/shop-search";
 import { ProductCard } from "@/components/ProductCard";
 import {
   getClientCategoryNameById,
@@ -41,7 +43,7 @@ type SortKey = "recommended" | "price-asc" | "price-desc" | "name";
  */
 const highlightFilters: Array<{ id: HighlightFilter; label: string }> = [
   { id: "all", label: "Tout" },
-  { id: "available", label: "Achat direct" },
+  { id: "available", label: "Acheter maintenant" },
   { id: "on-request", label: "Sur demande" },
   { id: "quotes", label: "Prix sur devis" },
   { id: "new", label: "Nouveautés" },
@@ -105,7 +107,7 @@ const controlledLaunchCards = [
 
 function getProductScore(product: Product) {
   return [
-    isClientProductPurchasable(product) ? 100 : 0,
+    isClientProductPurchasable(product) || product.affiliateOffer ? 100 : 0,
     // Photo d'ouverture relue a l'oeil : c'est le critere qui pese le plus
     // apres la disponibilite. Rien n'est cache — les fiches dont la photo est
     // un montage fournisseur restent dans la boutique, dans la recherche et
@@ -124,9 +126,9 @@ function matchesHighlight(product: Product, filter: HighlightFilter) {
     case "quotes":
       return false;
     case "available":
-      return isClientProductPurchasable(product);
+      return isClientProductPurchasable(product) || product.affiliateOffer === true;
     case "on-request":
-      return product.availabilityOnRequest === true;
+      return product.availabilityOnRequest === true && !product.affiliateOffer;
     case "partner":
       return isClientDropshippingProduct(product);
     case "new":
@@ -162,6 +164,7 @@ function sortProducts(products: Product[], sortKey: SortKey) {
 
 export function ShopProductExplorer({
   products,
+  deals = [],
   candidateCount = 0,
   statsByProductId,
   reviewSummaryByProductId,
@@ -169,6 +172,7 @@ export function ShopProductExplorer({
   initialQuery = "",
 }: {
   products: Product[];
+  deals?: Deal[];
   candidateCount?: number;
   statsByProductId: Record<string, ProductStats>;
   reviewSummaryByProductId: Record<string, ProductReviewSummary>;
@@ -177,7 +181,10 @@ export function ShopProductExplorer({
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [categoryId, setCategoryId] = useState("all");
-  const [highlight, setHighlight] = useState<HighlightFilter>("all");
+  const [chosenFilter, setHighlight] = useState<HighlightFilter | null>(null);
+  const hasOffers = deals.length > 0 || products.some(product => matchesHighlight(product, "available"));
+  const highlight = chosenFilter ??
+    (!query.trim() && categoryId === "all" && hasOffers ? "available" : "all");
   const [sortKey, setSortKey] = useState<SortKey>("recommended");
   // Replie par defaut : ce n'est vrai que sur telephone, la classe lg:block
   // rouvre le panneau sur ordinateur sans etat supplementaire.
@@ -185,9 +192,10 @@ export function ShopProductExplorer({
 
   const filters = useMemo(
     () => highlightFilters.filter((filter) =>
+      (filter.id === "available" && deals.length > 0) ||
       findQuotes([], "all", filter.id).length > 0 || products.some((product) => matchesHighlight(product, filter.id)),
     ),
-    [products],
+    [products, deals.length],
   );
 
   const categoryOptions = useMemo(() => {
@@ -200,6 +208,7 @@ export function ShopProductExplorer({
       }
     });
 
+    if (deals.length) categoryMap.set("dropshipping-high-tech", "High-tech");
     for (const id of Object.values(quoteCategories)) {
       const label = getClientCategoryNameById(id);
       if (label) categoryMap.set(id, label);
@@ -208,7 +217,7 @@ export function ShopProductExplorer({
     return [...categoryMap.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, "fr"));
-  }, [products]);
+  }, [products, deals.length]);
 
   const terms = useMemo(() => shopTerms(query), [query]);
   const visibleProducts = useMemo(() => {
@@ -220,13 +229,23 @@ export function ShopProductExplorer({
   }, [categoryId, highlight, products, terms, sortKey]);
   const quotes = findQuotes(terms, categoryId, highlight);
   const guides = categoryId === "all" && highlight === "all" ? findGuides(terms) : [];
-  const count = visibleProducts.length + quotes.length;
+  const visibleDeals = deals.filter(deal =>
+    (categoryId === "all" || categoryId === "dropshipping-high-tech") &&
+    (highlight === "all" || highlight === "available" || highlight === "new") &&
+    matches(terms, [deal.title, deal.note, deal.seller, "bureau high tech ordinateur PC"]),
+  ).sort((a, b) => {
+    if (sortKey === "price-asc") return a.cents - b.cents;
+    if (sortKey === "price-desc") return b.cents - a.cents;
+    if (sortKey === "name") return a.title.localeCompare(b.title, "fr");
+    return 0;
+  });
+  const count = visibleProducts.length + quotes.length + visibleDeals.length;
   const summary = [
+    visibleDeals.length > 0 && `${visibleDeals.length} offre${visibleDeals.length > 1 ? "s" : ""} en ligne`,
     visibleProducts.length > 0 && `${visibleProducts.length} article${visibleProducts.length > 1 ? "s" : ""}`,
     quotes.length > 0 && `${quotes.length} sur devis`,
     guides.length > 0 && `${guides.length} guide${guides.length > 1 ? "s" : ""}`,
   ].filter(Boolean).join(" · ") || "Aucun résultat";
-  const quotesFirst = terms.length > 0 || categoryId !== "all" || highlight !== "all";
   const quoteResults = quotes.length > 0 && (
     <section aria-labelledby="titre-devis" className="min-w-0">
       <h2 id="titre-devis" className="flex items-center gap-2 text-lg font-bold">
@@ -267,7 +286,7 @@ export function ShopProductExplorer({
     setSortKey("recommended");
   }
 
-  if (products.length === 0 && Object.keys(quoteCategories).length === 0) {
+  if (products.length === 0 && !deals.length && Object.keys(quoteCategories).length === 0) {
     return <NoPublicProductsShowcase candidateCount={candidateCount} />;
   }
 
@@ -301,7 +320,7 @@ export function ShopProductExplorer({
         <span role="status" className="text-sm font-semibold text-muted">{summary}</span>
         {activeFilterCount > 0 && (
           <button type="button" onClick={resetFilters} className="focus-ring min-h-10 text-sm font-bold text-teal underline">
-            Tout effacer
+            {highlight === "available" && !query && categoryId === "all" ? "Tout voir" : "Tout effacer"}
           </button>
         )}
       </div>
@@ -408,6 +427,7 @@ export function ShopProductExplorer({
         </div>
       </div>
 
+      <MerchantOffers deals={visibleDeals} />
       {guides.length > 0 && (
         <nav aria-label="Guides associés à la recherche" className="grid gap-2">
           {guides.map(guide => (
@@ -420,7 +440,6 @@ export function ShopProductExplorer({
           ))}
         </nav>
       )}
-      {quotesFirst && quoteResults}
       {/* Deux colonnes sur telephone, comme les rayons : le client passe d'un
           produit par ecran a quatre, il peut enfin balayer l'offre. */}
       {visibleProducts.length > 0 && (
@@ -437,7 +456,7 @@ export function ShopProductExplorer({
           ))}
         </div>
       )}
-      {!quotesFirst && quoteResults}
+      {quoteResults}
       {!count && !guides.length && (
         <section className="grid gap-6 border-y border-line bg-[#faf7f0] py-8">
           <div className="mx-auto max-w-3xl px-4 text-center">

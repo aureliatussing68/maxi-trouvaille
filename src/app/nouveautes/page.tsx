@@ -7,14 +7,14 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Nouveautés",
   description:
-    "Découvrez les nouveautés Maxi Trouvaille et demandez le prix livré, la disponibilité et le délai d’un article sans engagement.",
+    "Explorez nos dernières trouvailles pour la maison, le bureau et la voiture.",
 };
 
 export default function NewProductsPage() {
   return (
     <>
-      <SeasonalRequests />
       <PartnerCampaignLanding kind="new" />
+      <SeasonalRequests />
     </>
   );
 }

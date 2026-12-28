@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { CustomerSupportQuickLinks } from "@/components/CustomerSupportQuickLinks";
+import { MerchantOffers } from "@/components/MerchantOffers";
+import { merchantOffers } from "@/lib/merchant-offers";
 import { PageHeader } from "@/components/PageHeader";
 import { PartnerArticlePreviewPanel } from "@/components/PartnerArticlePreviewPanel";
 import {
@@ -118,10 +120,13 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
   const subcategories = getSubcategoriesByParentId(category.id).filter(
     (item) => item.id !== "dropshipping-promotions",
   );
-  const [categoryProducts, categoryCatalogProducts] = await Promise.all([
+  const [categoryProducts, categoryCatalogProducts, deals] = await Promise.all([
     getPublicCatalogProductsByCategory(category.id),
     getCatalogProductsByCategory(category.id),
+    ["dropshipping-high-tech", "dropshipping-nouveautes"].includes(category.id)
+      ? merchantOffers() : Promise.resolve([]),
   ]);
+  categoryProducts.sort((a, b) => Number(!!(b.isPurchasable || b.affiliateOffer)) - Number(!!(a.isPurchasable || a.affiliateOffer)));
   const adminMode = await isAdminModeEnabled();
   const isPartnerCategory = isDropshippingCategory(category);
   const partnerCandidateCount = categoryCatalogProducts.filter(
@@ -178,6 +183,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
             />
           </div>
         ) : null}
+        <MerchantOffers deals={deals} />
         {subcategories.length > 0 ? (
           <div className="mb-10">
             <div className="mb-6">
@@ -214,7 +220,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
               ))}
             </div>
           </>
-        ) : (
+        ) : deals.length ? null : (
           <section className="grid gap-6 rounded-lg border border-line bg-[#faf7f0] p-5 shadow-sm sm:p-8">
             <div className="mx-auto max-w-3xl text-center">
               <h2 className="text-2xl font-black">

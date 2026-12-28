@@ -8,6 +8,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { CustomerSupportQuickLinks } from "@/components/CustomerSupportQuickLinks";
+import { MerchantOffers } from "@/components/MerchantOffers";
+import { merchantOffers } from "@/lib/merchant-offers";
 import { PageHeader } from "@/components/PageHeader";
 import { ProductCard } from "@/components/ProductCard";
 import {
@@ -35,7 +37,7 @@ const campaignConfigs: Record<CampaignKind, CampaignConfig> = {
   new: {
     badge: "Nouveautés",
     description:
-      "Retrouvez les derniers articles du catalogue. Vous pouvez demander leur disponibilité et le délai de livraison depuis chaque fiche.",
+      "Découvrez les dernières références sélectionnées pour votre quotidien.",
     icon: Sparkles,
     name: "Nouveautés",
     title: "Les nouveautés du moment",
@@ -55,27 +57,30 @@ const campaignConfigs: Record<CampaignKind, CampaignConfig> = {
 const trustCards: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: CreditCard,
-    title: "Paiement sécurisé",
-    text: "Carte bancaire via Stripe, vos données ne passent jamais par nos serveurs.",
+    title: "Où payer ?",
+    text: "Avec un lien affilié, vous réglez votre commande chez le marchand indiqué.",
   },
   {
     icon: Truck,
-    title: "Articles sur demande",
-    text: "Vérifiez la disponibilité et le délai de livraison sans engagement ni paiement.",
+    title: "Livraison",
+    text: "Vérifiez les frais et la date de livraison sur le site du vendeur avant de payer.",
   },
   {
     icon: ShieldCheck,
-    title: "Achat protégé",
-    text: "Rétractation 14 jours et service client Maxi Trouvaille.",
+    title: "Retours",
+    text: "Pour un achat chez un marchand, utilisez son service de retour.",
   },
 ];
 
 export async function PartnerCampaignLanding({ kind }: { kind: CampaignKind }) {
   const config = campaignConfigs[kind];
-  const publicProducts = await getPublicProducts();
+  const [publicProducts, deals] = await Promise.all([
+    getPublicProducts(), kind === "new" ? merchantOffers() : Promise.resolve([]),
+  ]);
   const campaignProducts = publicProducts
     .filter(isDropshippingProduct)
     .filter(config.matchesProduct)
+    .sort((a, b) => Number(!!(b.isPurchasable || b.affiliateOffer)) - Number(!!(a.isPurchasable || a.affiliateOffer)))
     .slice(0, 48);
   const productIds = campaignProducts.map((product) => product.id);
   const [statsMap, reviewSummaryMap] = await Promise.all([
@@ -92,6 +97,7 @@ export async function PartnerCampaignLanding({ kind }: { kind: CampaignKind }) {
       />
 
       <section className="container-page py-8">
+        <MerchantOffers deals={deals} />
         {campaignProducts.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
             {campaignProducts.map((product) => (
@@ -103,7 +109,7 @@ export async function PartnerCampaignLanding({ kind }: { kind: CampaignKind }) {
               />
             ))}
           </div>
-        ) : (
+        ) : deals.length ? null : (
           <p className="rounded-lg border border-line bg-paper p-5 text-sm leading-6 text-muted">
             {kind === "promotion" ? "Aucune promotion en ce moment." : "Aucune nouveauté pour le moment."}
             {" "}Découvrez la{" "}
